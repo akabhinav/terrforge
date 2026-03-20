@@ -1,0 +1,178 @@
+# TerraForge Apply - GitHub Actions Workflow
+# Runs on merge to main to apply infrastructure changes
+
+name: TerraForge Apply
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'terrforge.yaml'
+      - 'stacks/**'
+      - 'overrides/**'
+      - 'catalog/**'
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+concurrency:
+  group: terrforge-apply
+  cancel-in-progress: false  # Never cancel an in-progress apply
+
+env:
+  TERRFORGE_VERSION: "1.0.0"
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+jobs:
+  apply:
+    name: TerraForge Apply
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.7.0"
+          terraform_wrapper: false
+
+      - name: Install TerraForge
+        run: |
+          pip install terrforge==${{ env.TERRFORGE_VERSION }}
+
+      - name: TerraForge Validate
+        run: |
+          terrforge validate --config terrforge.yaml
+
+      - name: TerraForge Plan
+        id: plan
+        run: |
+          terrforge plan --config terrforge.yaml --out plan.json
+
+      - name: TerraForge Apply
+        id: apply
+        run: |
+          terrforge apply --plan plan.json --auto-approve 2>&1 | tee apply_output.txt
+
+      - name: Notify Success
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const applyOutput = fs.readFileSync('apply_output.txt', 'utf8');
+
+            // Find the merge commit's associated PR
+            const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              commit_sha: context.sha,
+            });
+
+            const body = `## :rocket: TerraForge Apply Successful
+
+            **Commit:** \`${context.sha.substring(0, 8)}\`
+            **Triggered by:** ${context.actor}
+
+            <details>
+            <summary>Apply output</summary>
+
+            \`\`\`
+            ${applyOutput.substring(0, 60000)}
+            \`\`\`
+
+            </details>
+
+            ---
+            *Applied by TerraForge on \`${new Date().toISOString()}\`*
+            `;
+
+            if (prs.length > 0) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: prs[0].number,
+                body: body,
+              });
+            }
+
+      - name: Notify Failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const applyOutput = fs.existsSync('apply_output.txt')
+              ? fs.readFileSync('apply_output.txt', 'utf8')
+              : 'Apply output not available.';
+
+            const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              commit_sha: context.sha,
+            });
+
+            const body = `## :x: TerraForge Apply Failed
+
+            **Commit:** \`${context.sha.substring(0, 8)}\`
+            **Triggered by:** ${context.actor}
+
+            <details>
+            <summary>Apply output</summary>
+
+            \`\`\`
+            ${applyOutput.substring(0, 60000)}
+            \`\`\`
+
+            </details>
+
+            > **Action required:** Investigate the failure and apply a fix.
+
+            ---
+            *Failed on \`${new Date().toISOString()}\`*
+            `;
+
+            if (prs.length > 0) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: prs[0].number,
+                body: body,
+              });
+            }
+
+      - name: Notify via Slack
+        if: always()
+        run: |
+          if [ -n "${{ secrets.SLACK_WEBHOOK_URL }}" ]; then
+            STATUS="${{ job.status }}"
+            COLOR=$([ "$STATUS" = "success" ] && echo "good" || echo "danger")
+            curl -s -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
+              -H 'Content-Type: application/json' \
+              -d "{
+                \"attachments\": [{
+                  \"color\": \"${COLOR}\",
+                  \"title\": \"TerraForge Apply ${STATUS}\",
+                  \"text\": \"Commit: ${GITHUB_SHA::8} by ${GITHUB_ACTOR}\",
+                  \"footer\": \"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\"
+                }]
+              }"
+          fi

@@ -1,0 +1,200 @@
+apiVersion: terrforge.io/v1alpha1
+kind: TerraformModule
+metadata:
+  name: eks-cluster
+  description: "AWS EKS cluster with VPC configuration, encryption, and managed node groups."
+  version: "2.1.0"
+  labels:
+    team: platform
+    tier: compute
+    complexity: high
+  annotations:
+    terrforge.io/review-required: "true"
+
+spec:
+  provider:
+    name: aws
+    source: hashicorp/aws
+    version: ">= 5.0"
+    resource_type: aws_eks_cluster
+
+  terraform:
+    required_version: ">= 1.5.0"
+
+  inputs:
+    required:
+      - name: cluster_name
+        type: string
+        description: "Name of the EKS cluster."
+        tf_argument: name
+        validation:
+          regex: "^[a-zA-Z][a-zA-Z0-9_-]{0,99}$"
+          error_message: "Cluster name must start with a letter, up to 100 chars."
+
+      - name: cluster_version
+        type: string
+        description: "Kubernetes version for the EKS cluster."
+        tf_argument: version
+        validation:
+          regex: "^1\\.(2[7-9]|[3-9][0-9])$"
+          error_message: "Cluster version must be 1.27 or higher."
+
+      - name: role_arn
+        type: string
+        description: "IAM role ARN for the EKS cluster."
+        tf_argument: role_arn
+
+      - name: subnet_ids
+        type: list(string)
+        description: "List of subnet IDs for the EKS cluster."
+
+    optional:
+      - name: enabled_cluster_log_types
+        type: list(string)
+        description: "List of EKS cluster log types to enable."
+        default:
+          - api
+          - audit
+          - authenticator
+          - controllerManager
+          - scheduler
+
+      - name: endpoint_private_access
+        type: bool
+        description: "Enable private API endpoint."
+        default: true
+
+      - name: endpoint_public_access
+        type: bool
+        description: "Enable public API endpoint."
+        default: false
+
+      - name: public_access_cidrs
+        type: list(string)
+        description: "CIDR blocks allowed to access the public endpoint."
+        default:
+          - "0.0.0.0/0"
+
+      - name: service_ipv4_cidr
+        type: string
+        description: "CIDR block for Kubernetes service IPs."
+        default: "172.20.0.0/16"
+
+      - name: security_group_ids
+        type: list(string)
+        description: "Additional security group IDs for the cluster."
+        default: []
+
+  outputs:
+    - name: cluster_id
+      description: "The ID of the EKS cluster."
+      value: "aws_eks_cluster.this.id"
+    - name: cluster_arn
+      description: "The ARN of the EKS cluster."
+      value: "aws_eks_cluster.this.arn"
+    - name: cluster_endpoint
+      description: "The endpoint for the EKS cluster API server."
+      value: "aws_eks_cluster.this.endpoint"
+    - name: cluster_certificate_authority
+      description: "Base64 encoded certificate data for cluster authentication."
+      value: "aws_eks_cluster.this.certificate_authority[0].data"
+      sensitive: true
+    - name: cluster_oidc_issuer
+      description: "The OIDC issuer URL for the cluster."
+      value: "aws_eks_cluster.this.identity[0].oidc[0].issuer"
+    - name: cluster_security_group_id
+      description: "The cluster security group created by EKS."
+      value: "aws_eks_cluster.this.vpc_config[0].cluster_security_group_id"
+
+  features:
+    addons:
+      description: "EKS managed add-ons (CoreDNS, kube-proxy, vpc-cni)"
+      default: true
+      inputs:
+        - name: addon_versions
+          type: map(string)
+          description: "Map of add-on name to version."
+          default: {}
+
+    oidc_provider:
+      description: "OIDC identity provider for IAM roles for service accounts"
+      default: true
+      inputs:
+        - name: oidc_thumbprint
+          type: string
+          description: "Thumbprint for the OIDC provider certificate."
+          default: ""
+
+    node_groups:
+      description: "managed node groups"
+      default: false
+      inputs:
+        - name: node_groups
+          type: list(object)
+          description: "List of managed node group configurations."
+          default: []
+
+  compliance:
+    encryption: required
+    logging: required
+    public_access: deny
+    tags:
+      - DataClassification
+      - CostCenter
+      - Compliance
+
+  dependencies:
+    - name: vpc
+      type: aws_vpc
+      attribute: vpc_id
+    - name: subnets
+      type: aws_subnet
+      attribute: subnet_ids
+
+  lifecycle:
+    prevent_destroy: true
+    create_before_destroy: false
+    ignore_changes:
+      - tags
+
+  nested_blocks:
+    - name: vpc_config
+      description: "VPC configuration for the EKS cluster."
+      attributes:
+        - name: subnet_ids
+          type: list(string)
+          description: "Subnet IDs for the cluster."
+          tf_argument: subnet_ids
+        - name: endpoint_private_access
+          type: bool
+          description: "Enable private endpoint."
+          tf_argument: endpoint_private_access
+        - name: endpoint_public_access
+          type: bool
+          description: "Enable public endpoint."
+          tf_argument: endpoint_public_access
+        - name: public_access_cidrs
+          type: list(string)
+          description: "CIDRs for public access."
+          tf_argument: public_access_cidrs
+        - name: security_group_ids
+          type: list(string)
+          description: "Security group IDs."
+          tf_argument: security_group_ids
+
+    - name: encryption_config
+      description: "Encryption configuration for EKS secrets."
+      condition: "var.kms_key_arn != null"
+      attributes:
+        - name: kms_key_arn
+          type: string
+          description: "KMS key ARN for encryption."
+          tf_argument: key_arn
+
+    - name: kubernetes_network_config
+      description: "Kubernetes network configuration."
+      attributes:
+        - name: service_ipv4_cidr
+          type: string
+          description: "Service CIDR block."
+          tf_argument: service_ipv4_cidr

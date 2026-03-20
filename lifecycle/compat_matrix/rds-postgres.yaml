@@ -1,0 +1,204 @@
+apiVersion: terraforge/v1
+kind: CompatibilityMatrix
+metadata:
+  name: rds-postgres-compat-matrix
+  description: RDS PostgreSQL compatibility matrix for extensions, parameter groups, and providers
+  service: rds
+  engine: postgres
+  provider: aws
+  maintainers:
+    - team: platform-data
+      slack: "#platform-rds"
+  last_updated: "2026-03-15"
+
+matrix:
+  - version: "14.x"
+    parameter_group_family: postgres14
+    extensions:
+      postgis:
+        min_version: "3.2.0"
+        recommended_version: "3.4.2"
+        notes: "PostGIS 3.2+ required; 3.4.x recommended for GEOS 3.12 support"
+      pg_stat_statements:
+        version: "1.9"
+        notes: "Statistics reset on major version upgrade"
+      pgvector:
+        min_version: "0.4.0"
+        recommended_version: "0.7.4"
+        notes: "0.4+ for basic vector operations; 0.7+ for HNSW indexing"
+      pg_cron:
+        min_version: "1.5"
+        recommended_version: "1.6"
+        notes: "Requires shared_preload_libraries configuration"
+      pg_partman:
+        min_version: "4.7.0"
+        recommended_version: "5.1.0"
+        notes: "v5.x introduces breaking changes in partition naming"
+      hll:
+        version: "2.16"
+        notes: null
+      pg_hint_plan:
+        min_version: "1.4.0"
+        recommended_version: "1.4.3"
+        notes: "Version must match PG major version"
+    key_parameters:
+      shared_preload_libraries:
+        default: "pg_stat_statements"
+        recommended: "pg_stat_statements,pg_cron,auto_explain"
+      max_connections:
+        default: "LEAST({DBInstanceClassMemory/9531392}, 5000)"
+        notes: "RDS auto-tunes based on instance class"
+      work_mem:
+        default: "4MB"
+        recommended: "16MB-64MB depending on workload"
+      maintenance_work_mem:
+        default: "64MB"
+        recommended: "256MB-1GB for large tables"
+      effective_cache_size:
+        default: "Auto-tuned"
+        notes: "Set to ~75% of instance memory"
+    terraform_providers:
+      hashicorp/aws:
+        min_version: "5.30.0"
+        recommended_version: "5.82.0"
+        notes: "5.30+ for blue/green deployment support"
+      cyrilgdn/postgresql:
+        min_version: "1.21.0"
+        recommended_version: "1.25.0"
+        notes: "For managing databases, roles, and extensions via Terraform"
+    terraform_modules:
+      terraform-aws-modules/rds/aws:
+        min_version: "6.3.0"
+        recommended_version: "6.10.0"
+    known_issues:
+      - id: rds-pg14-vacuum-freeze
+        description: "Aggressive autovacuum freeze on large tables can cause elevated IOPS during upgrade"
+        severity: medium
+        workaround: "Run manual VACUUM FREEZE on large tables before scheduling upgrade"
+      - id: rds-pg14-wal-growth
+        description: "WAL volume may grow significantly during major version upgrade"
+        severity: medium
+        workaround: "Ensure at least 2x normal storage headroom before upgrade"
+
+  - version: "15.x"
+    parameter_group_family: postgres15
+    extensions:
+      postgis:
+        min_version: "3.3.0"
+        recommended_version: "3.5.0"
+        notes: "PostGIS 3.3+ required for PG15 compatibility"
+      pg_stat_statements:
+        version: "1.10"
+        notes: "New columns for JIT statistics; statistics reset on upgrade"
+      pgvector:
+        min_version: "0.5.0"
+        recommended_version: "0.7.4"
+        notes: "0.5+ required for PG15; 0.7+ for parallel index builds"
+      pg_cron:
+        min_version: "1.6"
+        recommended_version: "1.6"
+        notes: "Requires shared_preload_libraries configuration"
+      pg_partman:
+        min_version: "5.0.0"
+        recommended_version: "5.1.0"
+        notes: "v5.x required for PG15; breaking changes from v4.x"
+      hll:
+        version: "2.18"
+        notes: null
+      pg_hint_plan:
+        min_version: "1.5.0"
+        recommended_version: "1.5.2"
+        notes: "Version must match PG major version"
+      pg_tle:
+        min_version: "1.2.0"
+        recommended_version: "1.4.0"
+        notes: "Trusted Language Extensions for custom extension development"
+    key_parameters:
+      shared_preload_libraries:
+        default: "pg_stat_statements"
+        recommended: "pg_stat_statements,pg_cron,pg_tle,auto_explain"
+      max_connections:
+        default: "LEAST({DBInstanceClassMemory/9531392}, 5000)"
+        notes: "RDS auto-tunes based on instance class"
+      log_destination:
+        default: "stderr"
+        recommended: "jsonlog"
+        notes: "PG15 adds native JSON log format; recommended for structured logging"
+    terraform_providers:
+      hashicorp/aws:
+        min_version: "5.40.0"
+        recommended_version: "5.82.0"
+        notes: "5.40+ for PG15 blue/green deployment support"
+      cyrilgdn/postgresql:
+        min_version: "1.22.0"
+        recommended_version: "1.25.0"
+    terraform_modules:
+      terraform-aws-modules/rds/aws:
+        min_version: "6.5.0"
+        recommended_version: "6.10.0"
+    known_issues:
+      - id: rds-pg15-public-schema
+        description: "CREATE on public schema revoked; Terraform postgresql_grant resources may fail"
+        severity: high
+        workaround: "Add explicit GRANT CREATE ON SCHEMA public TO <role> in Terraform or migration scripts"
+
+  - version: "16.x"
+    parameter_group_family: postgres16
+    extensions:
+      postgis:
+        min_version: "3.4.0"
+        recommended_version: "3.5.0"
+        notes: "PostGIS 3.4+ required for PG16"
+      pg_stat_statements:
+        version: "1.11"
+        notes: "New min/max query time tracking; statistics reset on upgrade"
+      pgvector:
+        min_version: "0.6.0"
+        recommended_version: "0.8.0"
+        notes: "0.8+ for parallel HNSW builds and improved recall"
+      pg_cron:
+        min_version: "1.6"
+        recommended_version: "1.6.4"
+        notes: "Requires shared_preload_libraries configuration"
+      pg_partman:
+        min_version: "5.1.0"
+        recommended_version: "5.2.0"
+        notes: "5.1+ for PG16 logical replication of partitioned tables"
+      hll:
+        version: "2.18"
+        notes: null
+      pg_hint_plan:
+        min_version: "1.6.0"
+        recommended_version: "1.6.1"
+        notes: "Version must match PG major version"
+      pg_tle:
+        min_version: "1.3.0"
+        recommended_version: "1.4.0"
+        notes: "1.3+ for PG16 hook API changes"
+    key_parameters:
+      shared_preload_libraries:
+        default: "pg_stat_statements"
+        recommended: "pg_stat_statements,pg_cron,pg_tle,auto_explain"
+      max_parallel_apply_workers_per_subscription:
+        default: "2"
+        notes: "New in PG16; controls parallel logical replication apply"
+      log_destination:
+        default: "stderr"
+        recommended: "jsonlog"
+    terraform_providers:
+      hashicorp/aws:
+        min_version: "5.56.0"
+        recommended_version: "5.82.0"
+        notes: "5.56+ for PG16 instance support"
+      cyrilgdn/postgresql:
+        min_version: "1.24.0"
+        recommended_version: "1.25.0"
+    terraform_modules:
+      terraform-aws-modules/rds/aws:
+        min_version: "6.8.0"
+        recommended_version: "6.10.0"
+    known_issues:
+      - id: rds-pg16-icu-collation-default
+        description: "New databases default to ICU provider; index ordering may differ from libc collation"
+        severity: medium
+        workaround: "Specify LOCALE_PROVIDER=libc in CREATE DATABASE if collation consistency is required"

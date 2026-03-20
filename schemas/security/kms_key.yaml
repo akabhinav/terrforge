@@ -1,0 +1,128 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_kms_key
+  category: security
+  display_name: KMS Key
+  description: >-
+    AWS Key Management Service customer managed key for encryption of
+    data at rest and in transit across AWS services with key rotation,
+    access policies, and audit logging via CloudTrail.
+spec:
+  inputs:
+    required:
+      - name: description
+        type: string
+        description: Description of the KMS key
+    optional:
+      - name: key_usage
+        type: string
+        description: Intended use of the key
+        default: ENCRYPT_DECRYPT
+        validation:
+          allowed_values:
+            - ENCRYPT_DECRYPT
+            - SIGN_VERIFY
+            - GENERATE_VERIFY_MAC
+      - name: key_spec
+        type: string
+        description: Key specification
+        default: SYMMETRIC_DEFAULT
+        validation:
+          allowed_values:
+            - SYMMETRIC_DEFAULT
+            - RSA_2048
+            - RSA_3072
+            - RSA_4096
+            - ECC_NIST_P256
+            - ECC_NIST_P384
+            - ECC_NIST_P521
+            - ECC_SECG_P256K1
+            - HMAC_224
+            - HMAC_256
+            - HMAC_384
+            - HMAC_512
+        immutable: true
+      - name: policy
+        type: string
+        description: JSON-encoded key policy document
+      - name: enable_key_rotation
+        type: boolean
+        description: Enable automatic key rotation (symmetric only)
+        default: true
+      - name: rotation_period_in_days
+        type: integer
+        description: Key rotation period in days
+        default: 365
+        validation:
+          min: 90
+          max: 2560
+      - name: deletion_window_in_days
+        type: integer
+        description: Waiting period before key deletion
+        default: 30
+        validation:
+          min: 7
+          max: 30
+      - name: multi_region
+        type: boolean
+        description: Whether the key is a multi-Region key
+        default: false
+        immutable: true
+      - name: is_enabled
+        type: boolean
+        description: Whether the key is enabled
+        default: true
+      - name: aliases
+        type: list
+        description: List of alias names for the key
+        default: []
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: key_id
+      type: string
+      description: The globally unique identifier for the key
+      source: aws_kms_key.this.key_id
+    - name: arn
+      type: string
+      description: The ARN of the KMS key
+      source: aws_kms_key.this.arn
+    - name: alias_arn
+      type: string
+      description: The ARN of the key alias
+      source: aws_kms_alias.this.arn
+  compliance:
+    encryption:
+      required: true
+      kms_supported: true
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: true
+      default_destination: cloudtrail
+      supported_destinations:
+        - cloudtrail
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Purpose
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_kms_key
+  feature_flags:
+    enforce_key_rotation:
+      description: Enforce automatic key rotation for all symmetric keys
+      default: true
+      stable: true
+    enforce_key_policy:
+      description: Require an explicit key policy on all keys
+      default: true
+      stable: true

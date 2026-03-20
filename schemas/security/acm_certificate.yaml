@@ -1,0 +1,99 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_acm_certificate
+  category: security
+  display_name: ACM Certificate
+  description: >-
+    AWS Certificate Manager TLS/SSL certificate for securing network
+    communications with automated domain validation, renewal, and
+    integration with ALB, CloudFront, and API Gateway.
+spec:
+  inputs:
+    required:
+      - name: domain_name
+        type: string
+        description: The primary domain name for the certificate
+        immutable: true
+    optional:
+      - name: subject_alternative_names
+        type: list
+        description: Additional domain names for the certificate
+        default: []
+        immutable: true
+      - name: validation_method
+        type: string
+        description: Validation method for the certificate
+        default: DNS
+        validation:
+          allowed_values:
+            - DNS
+            - EMAIL
+        immutable: true
+      - name: key_algorithm
+        type: string
+        description: Key algorithm for the certificate
+        default: RSA_2048
+        validation:
+          allowed_values:
+            - RSA_1024
+            - RSA_2048
+            - RSA_3072
+            - RSA_4096
+            - EC_prime256v1
+            - EC_secp384r1
+            - EC_secp521r1
+        immutable: true
+      - name: certificate_transparency_logging_preference
+        type: string
+        description: Certificate transparency logging preference
+        default: ENABLED
+        validation:
+          allowed_values:
+            - ENABLED
+            - DISABLED
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: certificate_arn
+      type: string
+      description: The ARN of the certificate
+      source: aws_acm_certificate.this.arn
+    - name: domain_name
+      type: string
+      description: The domain name of the certificate
+      source: aws_acm_certificate.this.domain_name
+    - name: domain_validation_options
+      type: list
+      description: Domain validation options for DNS validation
+      source: aws_acm_certificate.this.domain_validation_options
+    - name: status
+      type: string
+      description: Status of the certificate
+      source: aws_acm_certificate.this.status
+    - name: not_after
+      type: string
+      description: Expiration date of the certificate
+      source: aws_acm_certificate.this.not_after
+  compliance:
+    encryption:
+      required: true
+      kms_supported: false
+      in_transit: true
+    public_access:
+      allowed: true
+      default: true
+    logging:
+      required: false
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_acm_certificate

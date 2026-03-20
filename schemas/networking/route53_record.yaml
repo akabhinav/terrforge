@@ -1,0 +1,98 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_route53_record
+  category: networking
+  display_name: Route 53 DNS Record
+  description: >-
+    Amazon Route 53 DNS record for domain name resolution with support
+    for alias records, weighted routing, failover, geolocation, and
+    latency-based routing policies.
+spec:
+  inputs:
+    required:
+      - name: zone_id
+        type: string
+        description: The hosted zone ID for the record
+      - name: name
+        type: string
+        description: The DNS record name (FQDN or relative)
+      - name: type
+        type: string
+        description: The DNS record type
+        validation:
+          allowed_values:
+            - A
+            - AAAA
+            - CNAME
+            - MX
+            - NS
+            - PTR
+            - SOA
+            - SRV
+            - TXT
+            - CAA
+    optional:
+      - name: ttl
+        type: integer
+        description: Time to live in seconds (not applicable for alias records)
+        default: 300
+      - name: records
+        type: list
+        description: List of record values
+        default: []
+      - name: alias_name
+        type: string
+        description: DNS name for alias record target
+      - name: alias_zone_id
+        type: string
+        description: Hosted zone ID of the alias target
+      - name: alias_evaluate_target_health
+        type: boolean
+        description: Evaluate target health for alias records
+        default: true
+      - name: routing_policy
+        type: string
+        description: Routing policy type
+        default: simple
+        validation:
+          allowed_values:
+            - simple
+            - weighted
+            - latency
+            - failover
+            - geolocation
+            - multivalue
+      - name: set_identifier
+        type: string
+        description: Unique identifier for weighted/latency/failover records
+      - name: weight
+        type: integer
+        description: Weight for weighted routing
+      - name: health_check_id
+        type: string
+        description: Health check ID for the record
+  outputs:
+    - name: record_name
+      type: string
+      description: The FQDN of the record
+      source: aws_route53_record.this.fqdn
+    - name: record_id
+      type: string
+      description: The record identifier
+      source: aws_route53_record.this.id
+  compliance:
+    encryption:
+      required: false
+      kms_supported: false
+    public_access:
+      allowed: true
+      default: true
+    logging:
+      required: false
+    tagging:
+      required: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_route53_record

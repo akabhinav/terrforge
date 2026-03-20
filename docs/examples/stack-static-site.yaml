@@ -1,0 +1,27 @@
+# =============================================================================
+# TerraForge Stack: Static Site
+# =============================================================================
+# Deploys a static website (e.g., React SPA) with S3, CloudFront,
+# custom domain, and automatic TLS certificate.
+# =============================================================================
+
+name: marketing-site
+blueprint: static-site
+channel: stable
+size: medium
+environment: prod
+
+domain:
+  name: www.example.com
+  zone: example.com
+
+spa_mode: true
+index_document: index.html
+error_document: error.html
+
+cdn:
+  compress: true
+  viewer_protocol: redirect-to-https
+
+addons:
+  - monitoring

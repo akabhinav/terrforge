@@ -1,0 +1,48 @@
+# =============================================================================
+# TerraForge Stack: Event-Driven Application
+# =============================================================================
+# Defines a serverless event-driven application with SQS queues,
+# Lambda consumers, API Gateway, and DynamoDB tables.
+# =============================================================================
+
+name: order-processor
+blueprint: event-driven
+channel: stable
+size: medium
+environment: prod
+
+queues:
+  orders:
+    fifo: true
+    consumer:
+      handler: handlers/orders.process
+      runtime: nodejs20.x
+      timeout: 60
+
+  notifications:
+    consumer:
+      handler: handlers/notifications.send
+      runtime: nodejs20.x
+
+api:
+  routes:
+    create-order:
+      method: POST
+      handler: handlers/api.createOrder
+    get-order:
+      method: GET
+      handler: handlers/api.getOrder
+
+database:
+  tables:
+    orders:
+      hash_key: orderId
+      range_key: createdAt
+      attributes:
+        - { name: orderId, type: S }
+        - { name: createdAt, type: S }
+      stream_enabled: true
+
+addons:
+  - monitoring
+  - alerting

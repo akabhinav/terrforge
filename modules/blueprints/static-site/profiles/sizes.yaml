@@ -1,0 +1,52 @@
+# =============================================================================
+# TerraForge Blueprint: static-site
+# Size Profiles - Resource Sizing for Different Scale Tiers
+# =============================================================================
+# Static sites are primarily CDN and S3 costs. Profiles control CloudFront
+# price class (edge location coverage) and S3 features.
+# =============================================================================
+
+profiles:
+  # ---------------------------------------------------------------------------
+  # Small - Personal or low-traffic sites
+  # Estimated monthly cost: ~$1-10
+  # ---------------------------------------------------------------------------
+  small:
+    estimated_monthly_cost_usd: 5
+    cdn:
+      price_class: "PriceClass_100"      # North America + Europe
+    s3:
+      versioning_enabled: false
+
+  # ---------------------------------------------------------------------------
+  # Medium - Business sites with moderate traffic
+  # Estimated monthly cost: ~$20-100
+  # ---------------------------------------------------------------------------
+  medium:
+    estimated_monthly_cost_usd: 50
+    cdn:
+      price_class: "PriceClass_200"      # + Asia, Africa, Middle East
+    s3:
+      versioning_enabled: true
+
+  # ---------------------------------------------------------------------------
+  # Large - High-traffic marketing or SaaS frontends
+  # Estimated monthly cost: ~$100-500
+  # ---------------------------------------------------------------------------
+  large:
+    estimated_monthly_cost_usd: 300
+    cdn:
+      price_class: "PriceClass_All"      # All edge locations globally
+    s3:
+      versioning_enabled: true
+
+  # ---------------------------------------------------------------------------
+  # XLarge - Global-scale web properties
+  # Estimated monthly cost: ~$500-2,000+
+  # ---------------------------------------------------------------------------
+  xlarge:
+    estimated_monthly_cost_usd: 1000
+    cdn:
+      price_class: "PriceClass_All"
+    s3:
+      versioning_enabled: true

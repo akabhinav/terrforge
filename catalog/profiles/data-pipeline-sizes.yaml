@@ -1,0 +1,135 @@
+# TerraForge Size Profiles - Data Pipeline Blueprint
+# Predefined resource configurations for S3, Glue, Athena, Kinesis workloads
+
+apiVersion: terrforge/v1
+kind: SizeProfiles
+metadata:
+  name: data-pipeline-sizes
+  blueprint: data-pipeline
+  description: >
+    Size profiles for the data processing pipeline blueprint. Each profile
+    configures storage capacity, Glue ETL worker sizes, Kinesis stream
+    throughput, and Athena query limits.
+
+profiles:
+  small:
+    description: >
+      Small-scale data processing. Suitable for development or production
+      pipelines handling up to ~10 GB/day of data ingestion.
+    storage:
+      s3_lifecycle_transition_days: 90
+      s3_lifecycle_glacier_days: 365
+      s3_intelligent_tiering: false
+    etl:
+      glue_worker_type: G.1X
+      glue_number_of_workers: 2
+      glue_max_retries: 1
+      glue_timeout_minutes: 60
+      glue_job_bookmark: enabled
+    streaming:
+      kinesis_shard_count: 1
+      kinesis_retention_hours: 24
+      kinesis_on_demand: true
+    query:
+      athena_workgroup_bytes_scanned_limit: 10737418240  # 10 GB
+      athena_result_encryption: SSE_S3
+    orchestration:
+      step_functions_type: STANDARD
+      step_functions_logging: ERROR
+    estimated_monthly_cost_usd: 75
+
+  medium:
+    description: >
+      Medium-scale data processing. Suitable for production pipelines
+      handling up to ~100 GB/day with moderate transformation complexity.
+    storage:
+      s3_lifecycle_transition_days: 60
+      s3_lifecycle_glacier_days: 180
+      s3_intelligent_tiering: true
+    etl:
+      glue_worker_type: G.1X
+      glue_number_of_workers: 5
+      glue_max_retries: 2
+      glue_timeout_minutes: 120
+      glue_job_bookmark: enabled
+      glue_spark_ui: true
+    streaming:
+      kinesis_shard_count: 4
+      kinesis_retention_hours: 48
+      kinesis_on_demand: true
+    query:
+      athena_workgroup_bytes_scanned_limit: 107374182400  # 100 GB
+      athena_result_encryption: SSE_KMS
+    orchestration:
+      step_functions_type: STANDARD
+      step_functions_logging: ALL
+    estimated_monthly_cost_usd: 350
+
+  large:
+    description: >
+      Large-scale data processing. Suitable for production pipelines
+      handling up to ~1 TB/day with complex multi-stage transformations.
+    storage:
+      s3_lifecycle_transition_days: 30
+      s3_lifecycle_glacier_days: 90
+      s3_intelligent_tiering: true
+      s3_replication: true
+      s3_replication_region: us-west-2
+    etl:
+      glue_worker_type: G.2X
+      glue_number_of_workers: 15
+      glue_max_retries: 3
+      glue_timeout_minutes: 240
+      glue_job_bookmark: enabled
+      glue_spark_ui: true
+      glue_flex_execution: false  # not flex for latency-sensitive
+    streaming:
+      kinesis_shard_count: 16
+      kinesis_retention_hours: 168  # 7 days
+      kinesis_on_demand: false
+      kinesis_enhanced_fan_out_consumers: 2
+    query:
+      athena_workgroup_bytes_scanned_limit: 1099511627776  # 1 TB
+      athena_result_encryption: SSE_KMS
+      athena_engine_version: 3
+    orchestration:
+      step_functions_type: STANDARD
+      step_functions_logging: ALL
+      step_functions_tracing: true
+    estimated_monthly_cost_usd: 1500
+
+  xlarge:
+    description: >
+      Enterprise-scale data processing. Suitable for mission-critical pipelines
+      handling 10+ TB/day with strict SLAs and multi-region redundancy.
+    storage:
+      s3_lifecycle_transition_days: 30
+      s3_lifecycle_glacier_days: 60
+      s3_intelligent_tiering: true
+      s3_replication: true
+      s3_replication_region: us-west-2
+      s3_object_lock: true
+    etl:
+      glue_worker_type: G.4X
+      glue_number_of_workers: 40
+      glue_max_retries: 3
+      glue_timeout_minutes: 480
+      glue_job_bookmark: enabled
+      glue_spark_ui: true
+      glue_auto_scaling: true
+      glue_auto_scaling_max_workers: 80
+    streaming:
+      kinesis_shard_count: 64
+      kinesis_retention_hours: 168
+      kinesis_on_demand: false
+      kinesis_enhanced_fan_out_consumers: 5
+    query:
+      athena_workgroup_bytes_scanned_limit: 10995116277760  # 10 TB
+      athena_result_encryption: SSE_KMS
+      athena_engine_version: 3
+      athena_requester_pays: true
+    orchestration:
+      step_functions_type: STANDARD
+      step_functions_logging: ALL
+      step_functions_tracing: true
+    estimated_monthly_cost_usd: 5500

@@ -1,0 +1,98 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_sns_topic
+  category: integration
+  display_name: SNS Topic
+  description: >-
+    Amazon Simple Notification Service topic for pub/sub messaging and
+    mobile notifications with support for fan-out patterns, message
+    filtering, and delivery to SQS, Lambda, HTTP, and email endpoints.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: The name of the SNS topic
+        validation:
+          max_length: 256
+    optional:
+      - name: fifo_topic
+        type: boolean
+        description: Whether this is a FIFO topic
+        default: false
+        immutable: true
+      - name: content_based_deduplication
+        type: boolean
+        description: Enable content-based deduplication (FIFO only)
+        default: false
+      - name: display_name
+        type: string
+        description: Display name for SMS subscriptions
+      - name: kms_master_key_id
+        type: string
+        description: KMS key ID for server-side encryption
+      - name: policy
+        type: string
+        description: JSON-encoded topic policy
+      - name: delivery_policy
+        type: string
+        description: JSON-encoded delivery policy for HTTP/S subscriptions
+      - name: tracing_config
+        type: string
+        description: X-Ray tracing mode
+        default: PassThrough
+        validation:
+          allowed_values:
+            - Active
+            - PassThrough
+      - name: signature_version
+        type: integer
+        description: Signature version for message verification
+        default: 2
+        validation:
+          allowed_values:
+            - 1
+            - 2
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: topic_id
+      type: string
+      description: The ARN of the SNS topic
+      source: aws_sns_topic.this.id
+    - name: arn
+      type: string
+      description: The ARN of the SNS topic
+      source: aws_sns_topic.this.arn
+    - name: name
+      type: string
+      description: The name of the topic
+      source: aws_sns_topic.this.name
+    - name: owner
+      type: string
+      description: The AWS account ID of the topic owner
+      source: aws_sns_topic.this.owner
+  compliance:
+    encryption:
+      required: true
+      kms_supported: true
+      at_rest: true
+      in_transit: true
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: false
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_sns_topic

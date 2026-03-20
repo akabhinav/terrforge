@@ -1,0 +1,140 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_cloudwatch_metric_alarm
+  category: management
+  display_name: CloudWatch Metric Alarm
+  description: >-
+    Amazon CloudWatch metric alarm that watches a single metric or the
+    result of a math expression and performs actions based on the value
+    relative to a threshold over a specified time period.
+spec:
+  inputs:
+    required:
+      - name: alarm_name
+        type: string
+        description: The name of the alarm
+        validation:
+          max_length: 255
+      - name: comparison_operator
+        type: string
+        description: The comparison operator for the alarm
+        validation:
+          allowed_values:
+            - GreaterThanOrEqualToThreshold
+            - GreaterThanThreshold
+            - LessThanThreshold
+            - LessThanOrEqualToThreshold
+            - LessThanLowerOrGreaterThanUpperThreshold
+            - LessThanLowerThreshold
+            - GreaterThanUpperThreshold
+      - name: evaluation_periods
+        type: integer
+        description: The number of periods over which data is compared
+        validation:
+          min: 1
+      - name: threshold
+        type: number
+        description: The threshold value for the alarm
+    optional:
+      - name: alarm_description
+        type: string
+        description: Description of the alarm
+      - name: metric_name
+        type: string
+        description: The name of the metric
+      - name: namespace
+        type: string
+        description: The namespace of the metric
+      - name: period
+        type: integer
+        description: The evaluation period in seconds
+        default: 300
+        validation:
+          min: 10
+      - name: statistic
+        type: string
+        description: The statistic to apply to the metric
+        validation:
+          allowed_values:
+            - SampleCount
+            - Average
+            - Sum
+            - Minimum
+            - Maximum
+      - name: extended_statistic
+        type: string
+        description: Percentile statistic (e.g., p99)
+      - name: dimensions
+        type: map
+        description: Dimensions for the metric
+        default: {}
+      - name: alarm_actions
+        type: list
+        description: ARNs of actions to execute on ALARM state
+        default: []
+      - name: ok_actions
+        type: list
+        description: ARNs of actions to execute on OK state
+        default: []
+      - name: insufficient_data_actions
+        type: list
+        description: ARNs of actions to execute on INSUFFICIENT_DATA state
+        default: []
+      - name: datapoints_to_alarm
+        type: integer
+        description: Number of datapoints that must be breaching
+      - name: treat_missing_data
+        type: string
+        description: How to treat missing data points
+        default: missing
+        validation:
+          allowed_values:
+            - breaching
+            - notBreaching
+            - ignore
+            - missing
+      - name: metric_queries
+        type: list
+        description: Metric queries for math expressions
+        default: []
+      - name: actions_enabled
+        type: boolean
+        description: Whether alarm actions are enabled
+        default: true
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: alarm_id
+      type: string
+      description: The ID of the alarm
+      source: aws_cloudwatch_metric_alarm.this.id
+    - name: arn
+      type: string
+      description: The ARN of the alarm
+      source: aws_cloudwatch_metric_alarm.this.arn
+    - name: alarm_name
+      type: string
+      description: The name of the alarm
+      source: aws_cloudwatch_metric_alarm.this.alarm_name
+  compliance:
+    encryption:
+      required: false
+      kms_supported: false
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: false
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_cloudwatch_metric_alarm

@@ -1,0 +1,127 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_autoscaling_group
+  category: compute
+  display_name: Auto Scaling Group
+  description: >-
+    AWS Auto Scaling Group that automatically adjusts EC2 instance capacity
+    based on demand with health checks, scaling policies, and lifecycle hooks.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: Name of the Auto Scaling group
+        validation:
+          max_length: 255
+      - name: min_size
+        type: integer
+        description: Minimum number of instances
+        validation:
+          min: 0
+      - name: max_size
+        type: integer
+        description: Maximum number of instances
+        validation:
+          min: 1
+      - name: vpc_zone_identifier
+        type: list
+        description: Subnet IDs for launching instances
+        validation:
+          min_items: 1
+    optional:
+      - name: desired_capacity
+        type: integer
+        description: Desired number of instances
+      - name: launch_template_id
+        type: string
+        description: ID of the launch template
+      - name: launch_template_version
+        type: string
+        description: Version of the launch template
+        default: "$Latest"
+      - name: health_check_type
+        type: string
+        description: Health check type
+        default: EC2
+        validation:
+          allowed_values:
+            - EC2
+            - ELB
+      - name: health_check_grace_period
+        type: integer
+        description: Health check grace period in seconds
+        default: 300
+      - name: default_cooldown
+        type: integer
+        description: Default cooldown in seconds
+        default: 300
+      - name: target_group_arns
+        type: list
+        description: ALB/NLB target group ARNs
+        default: []
+      - name: termination_policies
+        type: list
+        description: Termination policies for scaling in
+        default:
+          - Default
+      - name: enabled_metrics
+        type: list
+        description: List of Auto Scaling metrics to enable
+        default: []
+      - name: instance_refresh_strategy
+        type: string
+        description: Instance refresh strategy
+        default: Rolling
+      - name: max_instance_lifetime
+        type: integer
+        description: Maximum instance lifetime in seconds
+      - name: protect_from_scale_in
+        type: boolean
+        description: Protect instances from scale-in
+        default: false
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: asg_id
+      type: string
+      description: The Auto Scaling group ID
+      source: aws_autoscaling_group.this.id
+    - name: arn
+      type: string
+      description: The ARN of the Auto Scaling group
+      source: aws_autoscaling_group.this.arn
+    - name: name
+      type: string
+      description: The name of the Auto Scaling group
+      source: aws_autoscaling_group.this.name
+    - name: availability_zones
+      type: list
+      description: The Availability Zones of the group
+      source: aws_autoscaling_group.this.availability_zones
+  compliance:
+    encryption:
+      required: false
+      kms_supported: false
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Team
+      propagate: true
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_autoscaling_group

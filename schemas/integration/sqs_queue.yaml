@@ -1,0 +1,133 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_sqs_queue
+  category: integration
+  display_name: SQS Queue
+  description: >-
+    Amazon Simple Queue Service fully managed message queue for decoupling
+    and scaling microservices, distributed systems, and serverless
+    applications with standard and FIFO queue types.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: The name of the SQS queue
+        validation:
+          max_length: 80
+    optional:
+      - name: fifo_queue
+        type: boolean
+        description: Whether this is a FIFO queue
+        default: false
+        immutable: true
+      - name: content_based_deduplication
+        type: boolean
+        description: Enable content-based deduplication (FIFO only)
+        default: false
+      - name: visibility_timeout_seconds
+        type: integer
+        description: Visibility timeout in seconds
+        default: 30
+        validation:
+          min: 0
+          max: 43200
+      - name: message_retention_seconds
+        type: integer
+        description: Message retention period in seconds
+        default: 345600
+        validation:
+          min: 60
+          max: 1209600
+      - name: max_message_size
+        type: integer
+        description: Maximum message size in bytes
+        default: 262144
+        validation:
+          min: 1024
+          max: 262144
+      - name: delay_seconds
+        type: integer
+        description: Delivery delay in seconds
+        default: 0
+        validation:
+          min: 0
+          max: 900
+      - name: receive_wait_time_seconds
+        type: integer
+        description: Long poll wait time in seconds
+        default: 0
+        validation:
+          min: 0
+          max: 20
+      - name: sqs_managed_sse_enabled
+        type: boolean
+        description: Enable SQS managed server-side encryption
+        default: true
+      - name: kms_master_key_id
+        type: string
+        description: KMS key ID for server-side encryption
+      - name: kms_data_key_reuse_period_seconds
+        type: integer
+        description: KMS data key reuse period in seconds
+        default: 300
+      - name: redrive_policy_max_receive_count
+        type: integer
+        description: Max receive count before moving to DLQ
+        default: 5
+      - name: dead_letter_queue_arn
+        type: string
+        description: ARN of the dead-letter queue
+      - name: policy
+        type: string
+        description: JSON-encoded queue policy
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: queue_id
+      type: string
+      description: The URL of the SQS queue
+      source: aws_sqs_queue.this.id
+    - name: arn
+      type: string
+      description: The ARN of the SQS queue
+      source: aws_sqs_queue.this.arn
+    - name: url
+      type: string
+      description: The URL of the SQS queue
+      source: aws_sqs_queue.this.url
+    - name: name
+      type: string
+      description: The name of the queue
+      source: aws_sqs_queue.this.name
+  compliance:
+    encryption:
+      required: true
+      default_algorithm: SSE-SQS
+      kms_supported: true
+      at_rest: true
+      in_transit: true
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: false
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Team
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_sqs_queue
+  feature_flags:
+    enable_dead_letter_queue:
+      description: Automatically configure a dead-letter queue
+      default: true
+      stable: true

@@ -1,0 +1,77 @@
+# =============================================================================
+# TerraForge Blueprint: data-pipeline
+# Size Profiles - Resource Sizing for Different Scale Tiers
+# =============================================================================
+
+profiles:
+  # ---------------------------------------------------------------------------
+  # Small - Development and small datasets (<100 GB)
+  # Estimated monthly cost: ~$50-150
+  # ---------------------------------------------------------------------------
+  small:
+    estimated_monthly_cost_usd: 100
+    glue:
+      worker_type: "G.1X"         # 4 vCPU, 16 GB RAM per worker
+      number_of_workers: 2
+    kinesis:
+      shard_count: 1              # 1 MB/s ingestion
+    s3:
+      lifecycle_glacier_days: 90
+      lifecycle_expiration_days: 365
+      intelligent_tiering: false
+    athena:
+      bytes_scanned_cutoff: null  # No limit
+
+  # ---------------------------------------------------------------------------
+  # Medium - Moderate datasets (100 GB - 1 TB)
+  # Estimated monthly cost: ~$300-800
+  # ---------------------------------------------------------------------------
+  medium:
+    estimated_monthly_cost_usd: 550
+    glue:
+      worker_type: "G.1X"
+      number_of_workers: 5
+    kinesis:
+      shard_count: 4
+    s3:
+      lifecycle_glacier_days: 180
+      lifecycle_expiration_days: 730
+      intelligent_tiering: true
+    athena:
+      bytes_scanned_cutoff: 10737418240  # 10 GB per query
+
+  # ---------------------------------------------------------------------------
+  # Large - Large datasets (1-10 TB)
+  # Estimated monthly cost: ~$1,500-4,000
+  # ---------------------------------------------------------------------------
+  large:
+    estimated_monthly_cost_usd: 2750
+    glue:
+      worker_type: "G.2X"        # 8 vCPU, 32 GB RAM per worker
+      number_of_workers: 10
+    kinesis:
+      shard_count: 16
+    s3:
+      lifecycle_glacier_days: 365
+      lifecycle_expiration_days: 1825  # 5 years
+      intelligent_tiering: true
+    athena:
+      bytes_scanned_cutoff: 107374182400  # 100 GB per query
+
+  # ---------------------------------------------------------------------------
+  # XLarge - Massive datasets (10+ TB)
+  # Estimated monthly cost: ~$5,000-15,000
+  # ---------------------------------------------------------------------------
+  xlarge:
+    estimated_monthly_cost_usd: 10000
+    glue:
+      worker_type: "G.2X"
+      number_of_workers: 30
+    kinesis:
+      shard_count: 64
+    s3:
+      lifecycle_glacier_days: 730
+      lifecycle_expiration_days: 2555  # 7 years
+      intelligent_tiering: true
+    athena:
+      bytes_scanned_cutoff: null  # No limit for large-scale analytics

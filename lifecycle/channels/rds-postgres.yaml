@@ -1,0 +1,134 @@
+apiVersion: terraforge/v1
+kind: ChannelDefinition
+metadata:
+  name: rds-postgres-channels
+  description: RDS PostgreSQL version channels for controlled adoption
+  service: rds
+  engine: postgres
+  provider: aws
+  maintainers:
+    - team: platform-data
+      slack: "#platform-rds"
+  last_updated: "2026-03-15"
+
+channels:
+  - name: latest
+    description: "Latest available RDS PostgreSQL major version; for development and testing"
+    current_version: "16.x"
+    current_version_detail: "16.4"
+    previous_version: "15.x"
+    target_environments:
+      - development
+      - sandbox
+    auto_upgrade: true
+    upgrade_window: "immediate"
+    stability: beta
+    sla: "best-effort"
+
+  - name: stable
+    description: "Production-recommended RDS PostgreSQL version; validated through latest channel"
+    current_version: "15.x"
+    current_version_detail: "15.8"
+    previous_version: "14.x"
+    target_environments:
+      - staging
+      - production
+    auto_upgrade: false
+    upgrade_window: "maintenance-window"
+    minor_auto_upgrade: true
+    minor_auto_upgrade_notes: "Minor version upgrades (e.g., 15.7 -> 15.8) applied automatically during maintenance window"
+    stability: stable
+    sla: "99.95%"
+
+  - name: lts
+    description: "Long-term support RDS PostgreSQL version; for compliance-sensitive databases"
+    current_version: "14.x"
+    current_version_detail: "14.13"
+    previous_version: "13.x"
+    target_environments:
+      - production-regulated
+      - pci
+      - hipaa
+    auto_upgrade: false
+    upgrade_window: "change-advisory-board"
+    minor_auto_upgrade: true
+    stability: lts
+    sla: "99.99%"
+
+promotion_policy:
+  latest_to_stable:
+    min_soak_days: 60
+    required_gates:
+      - name: extension-compatibility
+        description: "All required extensions verified compatible with version"
+        type: automated
+        threshold: "All extensions in approved list pass compatibility check"
+      - name: performance-baseline
+        description: "Query performance benchmarks within acceptable bounds vs previous version"
+        type: automated
+        threshold: "P99 latency within 10% of previous version"
+      - name: backup-restore-verified
+        description: "Backup and point-in-time restore verified on target version"
+        type: automated
+        threshold: "Successful backup and restore within RTO/RPO targets"
+      - name: replication-health
+        description: "Read replicas and cross-region replicas stable on target version"
+        type: automated
+        threshold: "Replication lag < 1s for 60 days"
+      - name: dba-team-approval
+        description: "DBA team reviews and approves promotion"
+        type: manual
+        approvers:
+          - platform-data-leads
+    rollback_on_failure: true
+    notification_channels:
+      - slack: "#platform-rds-releases"
+      - email: "platform-data@company.com"
+
+  stable_to_lts:
+    min_soak_days: 120
+    required_gates:
+      - name: stable-channel-health
+        description: "All stable channel databases healthy for soak period"
+        type: automated
+        threshold: "100% availability for 120 days"
+      - name: incident-free
+        description: "No P1/P2 database incidents attributed to this version"
+        type: automated
+        threshold: "Zero P1/P2 version-related incidents"
+      - name: security-patch-cadence
+        description: "Minor version security patches released within SLA"
+        type: automated
+        threshold: "Critical patches within 48h, high within 7 days"
+      - name: compliance-review
+        description: "Compliance team verifies version meets regulatory requirements"
+        type: manual
+        approvers:
+          - compliance-team
+      - name: cab-approval
+        description: "Change Advisory Board approves LTS designation"
+        type: manual
+        approvers:
+          - change-advisory-board
+    rollback_on_failure: false
+    notification_channels:
+      - slack: "#platform-rds-releases"
+      - slack: "#compliance-changes"
+      - email: "platform-data@company.com"
+
+  deprecation_policy:
+    warning_period_days: 365
+    forced_migration_period_days: 180
+    notification_cadence:
+      - trigger: deprecation_announced
+        frequency: once
+        channels: [slack, email, jira]
+      - trigger: 180_days_before_eol
+        frequency: biweekly
+        channels: [slack, email]
+      - trigger: 90_days_before_eol
+        frequency: weekly
+        channels: [slack, email, jira]
+      - trigger: 30_days_before_eol
+        frequency: daily
+        channels: [slack, email, pagerduty]

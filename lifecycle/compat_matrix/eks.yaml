@@ -1,0 +1,187 @@
+apiVersion: terraforge/v1
+kind: CompatibilityMatrix
+metadata:
+  name: eks-compat-matrix
+  description: EKS version compatibility matrix for co-dependencies
+  service: eks
+  provider: aws
+  maintainers:
+    - team: platform-infrastructure
+      slack: "#platform-eks"
+  last_updated: "2026-03-15"
+
+matrix:
+  - version: "1.28"
+    addons:
+      vpc-cni:
+        min_version: "1.14.0"
+        recommended_version: "1.18.5"
+        notes: "v1.14+ required for IPv6 prefix delegation support"
+      coredns:
+        min_version: "1.10.1"
+        recommended_version: "1.11.3"
+        notes: "1.11.x recommended for topology-aware DNS"
+      kube-proxy:
+        min_version: "1.28.1"
+        recommended_version: "1.28.13"
+        notes: "Must match cluster Kubernetes minor version"
+      ebs-csi-driver:
+        min_version: "1.25.0"
+        recommended_version: "1.37.0"
+        notes: "Required for EBS volume management; replaces in-tree provisioner"
+      aws-load-balancer-controller:
+        min_version: "2.6.0"
+        recommended_version: "2.8.3"
+        notes: "2.6+ required for Gateway API support"
+    node_groups:
+      ami_type:
+        - AL2_x86_64
+        - AL2_ARM_64
+        - AL2023_x86_64_STANDARD
+        - AL2023_ARM_64_STANDARD
+        - BOTTLEROCKET_x86_64
+        - BOTTLEROCKET_ARM_64
+      recommended_ami: AL2023_x86_64_STANDARD
+      ami_release: "amazon-eks-node-1.28-v20241015"
+      gpu_ami: "amazon-eks-gpu-node-1.28-v20241015"
+    terraform_providers:
+      hashicorp/aws:
+        min_version: "5.40.0"
+        recommended_version: "5.82.0"
+        notes: "5.40+ required for EKS access entry support"
+      hashicorp/kubernetes:
+        min_version: "2.25.0"
+        recommended_version: "2.35.0"
+      hashicorp/helm:
+        min_version: "2.12.0"
+        recommended_version: "2.17.0"
+    terraform_modules:
+      terraform-aws-modules/eks/aws:
+        min_version: "19.21.0"
+        recommended_version: "20.31.0"
+        notes: "v20.x introduces breaking changes from v19.x; see module migration guide"
+    known_issues:
+      - id: eks-128-coredns-topology
+        description: "CoreDNS topology hints may cause intermittent DNS failures in multi-AZ clusters"
+        severity: medium
+        workaround: "Disable topology hints with annotation service.kubernetes.io/topology-mode=Auto"
+        fixed_in: "1.29"
+      - id: eks-128-al2023-cgroup
+        description: "AL2023 AMIs use cgroup v2 by default; some monitoring agents may not be compatible"
+        severity: medium
+        workaround: "Use AL2 AMIs or upgrade monitoring agents to cgroup v2 compatible versions"
+        fixed_in: null
+
+  - version: "1.29"
+    addons:
+      vpc-cni:
+        min_version: "1.16.0"
+        recommended_version: "1.19.0"
+        notes: "v1.16+ required for network policy enforcement"
+      coredns:
+        min_version: "1.11.1"
+        recommended_version: "1.11.3"
+        notes: "1.11.x provides improved caching and topology support"
+      kube-proxy:
+        min_version: "1.29.1"
+        recommended_version: "1.29.10"
+        notes: "Must match cluster Kubernetes minor version"
+      ebs-csi-driver:
+        min_version: "1.28.0"
+        recommended_version: "1.37.0"
+        notes: "1.28+ required for volume snapshot v1 GA support"
+      aws-load-balancer-controller:
+        min_version: "2.7.0"
+        recommended_version: "2.8.3"
+        notes: "2.7+ for full Gateway API v1 support"
+    node_groups:
+      ami_type:
+        - AL2_x86_64
+        - AL2_ARM_64
+        - AL2023_x86_64_STANDARD
+        - AL2023_ARM_64_STANDARD
+        - BOTTLEROCKET_x86_64
+        - BOTTLEROCKET_ARM_64
+      recommended_ami: AL2023_x86_64_STANDARD
+      ami_release: "amazon-eks-node-1.29-v20241115"
+      gpu_ami: "amazon-eks-gpu-node-1.29-v20241115"
+    terraform_providers:
+      hashicorp/aws:
+        min_version: "5.46.0"
+        recommended_version: "5.82.0"
+        notes: "5.46+ required for EKS 1.29 support and Pod Identity associations"
+      hashicorp/kubernetes:
+        min_version: "2.27.0"
+        recommended_version: "2.35.0"
+      hashicorp/helm:
+        min_version: "2.12.0"
+        recommended_version: "2.17.0"
+    terraform_modules:
+      terraform-aws-modules/eks/aws:
+        min_version: "20.8.0"
+        recommended_version: "20.31.0"
+    known_issues:
+      - id: eks-129-pod-identity-throttle
+        description: "Pod Identity agent may throttle under high pod churn (>100 pods/min)"
+        severity: medium
+        workaround: "Increase pod-identity-agent replicas or use IRSA as fallback"
+        fixed_in: null
+      - id: eks-129-nftables-conntrack
+        description: "nftables kube-proxy mode has conntrack race condition under heavy load"
+        severity: high
+        workaround: "Set kube-proxy mode to iptables explicitly in addon configuration"
+        fixed_in: "1.29.8"
+
+  - version: "1.30"
+    addons:
+      vpc-cni:
+        min_version: "1.18.0"
+        recommended_version: "1.19.0"
+        notes: "v1.18+ required for enhanced network policy and dual-stack improvements"
+      coredns:
+        min_version: "1.11.1"
+        recommended_version: "1.11.4"
+        notes: "1.11.4 includes EKS-specific performance patches"
+      kube-proxy:
+        min_version: "1.30.1"
+        recommended_version: "1.30.6"
+        notes: "Must match cluster Kubernetes minor version"
+      ebs-csi-driver:
+        min_version: "1.30.0"
+        recommended_version: "1.37.0"
+        notes: "1.30+ for volume modification support"
+      aws-load-balancer-controller:
+        min_version: "2.8.0"
+        recommended_version: "2.9.1"
+        notes: "2.8+ required for EKS 1.30 webhook compatibility"
+    node_groups:
+      ami_type:
+        - AL2023_x86_64_STANDARD
+        - AL2023_ARM_64_STANDARD
+        - BOTTLEROCKET_x86_64
+        - BOTTLEROCKET_ARM_64
+      recommended_ami: AL2023_x86_64_STANDARD
+      ami_release: "amazon-eks-node-1.30-v20250115"
+      gpu_ami: "amazon-eks-gpu-node-1.30-v20250115"
+      notes: "AL2 AMIs not available for 1.30; AL2023 or Bottlerocket required"
+    terraform_providers:
+      hashicorp/aws:
+        min_version: "5.56.0"
+        recommended_version: "5.82.0"
+        notes: "5.56+ required for EKS 1.30 and auto-mode support"
+      hashicorp/kubernetes:
+        min_version: "2.31.0"
+        recommended_version: "2.35.0"
+      hashicorp/helm:
+        min_version: "2.14.0"
+        recommended_version: "2.17.0"
+    terraform_modules:
+      terraform-aws-modules/eks/aws:
+        min_version: "20.24.0"
+        recommended_version: "20.31.0"
+    known_issues:
+      - id: eks-130-auto-mode-beta
+        description: "EKS Auto Mode in beta; node pool scaling may exhibit unexpected behavior"
+        severity: medium
+        workaround: "Use managed node groups instead of Auto Mode for production workloads"
+        fixed_in: null

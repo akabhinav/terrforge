@@ -1,0 +1,114 @@
+# TerraForge Size Profiles - Three-Tier Web Blueprint
+# Predefined resource configurations for small, medium, large, and xlarge deployments
+
+apiVersion: terrforge/v1
+kind: SizeProfiles
+metadata:
+  name: three-tier-web-sizes
+  blueprint: three-tier-web
+  description: >
+    Size profiles for the three-tier web blueprint. Each profile defines
+    compute, database, and networking resource specifications along with
+    estimated monthly costs.
+
+profiles:
+  small:
+    description: >
+      Development and staging workloads. Suitable for low-traffic applications
+      or internal tools with up to ~100 concurrent users.
+    compute:
+      cpu: 256
+      memory: 512
+      instance_type: fargate
+      desired_count: 1
+      min_count: 1
+      max_count: 3
+      autoscaling_target_cpu: 70
+    database:
+      instance_class: db.t4g.micro
+      storage_gb: 20
+      iops: null  # gp3 baseline
+      multi_az: false
+      engine_version: "15.4"
+      backup_retention_days: 7
+    networking:
+      nat_gateways: 1
+      vpc_cidr: "10.0.0.0/16"
+      availability_zones: 2
+    estimated_monthly_cost_usd: 85
+
+  medium:
+    description: >
+      Production workloads with moderate traffic. Suitable for applications
+      serving up to ~1,000 concurrent users with standard performance needs.
+    compute:
+      cpu: 512
+      memory: 1024
+      instance_type: fargate
+      desired_count: 2
+      min_count: 2
+      max_count: 6
+      autoscaling_target_cpu: 65
+    database:
+      instance_class: db.t4g.medium
+      storage_gb: 50
+      iops: 3000
+      multi_az: true
+      engine_version: "15.4"
+      backup_retention_days: 14
+    networking:
+      nat_gateways: 2
+      vpc_cidr: "10.0.0.0/16"
+      availability_zones: 2
+    estimated_monthly_cost_usd: 350
+
+  large:
+    description: >
+      High-traffic production workloads. Suitable for customer-facing applications
+      serving up to ~10,000 concurrent users with performance-sensitive requirements.
+    compute:
+      cpu: 1024
+      memory: 2048
+      instance_type: fargate
+      desired_count: 3
+      min_count: 3
+      max_count: 12
+      autoscaling_target_cpu: 60
+    database:
+      instance_class: db.r6g.large
+      storage_gb: 200
+      iops: 6000
+      multi_az: true
+      engine_version: "15.4"
+      backup_retention_days: 30
+    networking:
+      nat_gateways: 3
+      vpc_cidr: "10.0.0.0/16"
+      availability_zones: 3
+    estimated_monthly_cost_usd: 950
+
+  xlarge:
+    description: >
+      Mission-critical, high-performance production workloads. Suitable for
+      applications serving 50,000+ concurrent users with strict latency
+      and availability requirements.
+    compute:
+      cpu: 2048
+      memory: 4096
+      instance_type: fargate
+      desired_count: 6
+      min_count: 6
+      max_count: 30
+      autoscaling_target_cpu: 50
+    database:
+      instance_class: db.r6g.xlarge
+      storage_gb: 500
+      iops: 12000
+      multi_az: true
+      engine_version: "15.4"
+      backup_retention_days: 35
+    networking:
+      nat_gateways: 3
+      vpc_cidr: "10.0.0.0/16"
+      availability_zones: 3
+    estimated_monthly_cost_usd: 2400

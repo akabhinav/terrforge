@@ -1,0 +1,28 @@
+# =============================================================================
+# TerraForge Stack: Three-Tier Web Application
+# =============================================================================
+# This is the team-facing stack file. In ~15 lines, teams define their entire
+# three-tier web application. TerraForge resolves sizes, versions, and addons.
+# =============================================================================
+
+name: my-web-app
+blueprint: three-tier-web
+channel: stable
+size: medium
+environment: prod
+
+compute:
+  type: ecs-fargate
+  image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/my-app:latest
+  port: 8080
+
+database:
+  engine: aurora-postgresql
+
+cdn:
+  domain: app.example.com
+
+addons:
+  - monitoring
+  - alerting
+  - backup

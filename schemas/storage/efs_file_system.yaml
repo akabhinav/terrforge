@@ -1,0 +1,107 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_efs_file_system
+  category: storage
+  display_name: EFS File System
+  description: >-
+    Amazon Elastic File System providing serverless, fully elastic NFS file
+    storage for use with AWS services and on-premises resources with
+    automatic scaling and lifecycle management.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: Name tag for the EFS file system
+    optional:
+      - name: encrypted
+        type: boolean
+        description: Enable encryption at rest
+        default: true
+      - name: kms_key_id
+        type: string
+        description: KMS key ARN for encryption
+      - name: performance_mode
+        type: string
+        description: File system performance mode
+        default: generalPurpose
+        validation:
+          allowed_values:
+            - generalPurpose
+            - maxIO
+        immutable: true
+      - name: throughput_mode
+        type: string
+        description: Throughput mode
+        default: bursting
+        validation:
+          allowed_values:
+            - bursting
+            - provisioned
+            - elastic
+      - name: provisioned_throughput_in_mibps
+        type: number
+        description: Provisioned throughput in MiB/s (required for provisioned mode)
+      - name: lifecycle_policy_transition_to_ia
+        type: string
+        description: Transition to IA after specified days
+        default: AFTER_30_DAYS
+        validation:
+          allowed_values:
+            - AFTER_1_DAY
+            - AFTER_7_DAYS
+            - AFTER_14_DAYS
+            - AFTER_30_DAYS
+            - AFTER_60_DAYS
+            - AFTER_90_DAYS
+      - name: lifecycle_policy_transition_to_primary_storage_class
+        type: string
+        description: Transition back to primary storage on access
+        default: AFTER_1_ACCESS
+      - name: availability_zone_name
+        type: string
+        description: AZ name for One Zone file systems
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: file_system_id
+      type: string
+      description: The ID of the file system
+      source: aws_efs_file_system.this.id
+    - name: arn
+      type: string
+      description: The ARN of the file system
+      source: aws_efs_file_system.this.arn
+    - name: dns_name
+      type: string
+      description: The DNS name of the file system
+      source: aws_efs_file_system.this.dns_name
+    - name: size_in_bytes
+      type: integer
+      description: Current size of the file system in bytes
+      source: aws_efs_file_system.this.size_in_bytes
+  compliance:
+    encryption:
+      required: true
+      default_algorithm: "aws:kms"
+      kms_supported: true
+      at_rest: true
+      in_transit: true
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: false
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_efs_file_system

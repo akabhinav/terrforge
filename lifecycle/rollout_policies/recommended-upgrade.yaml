@@ -1,0 +1,202 @@
+apiVersion: terraforge/v1
+kind: RolloutPolicy
+metadata:
+  name: recommended-upgrade
+  description: "Rollout policy for recommended (non-forced) version upgrades; teams opt in on their schedule"
+  category: recommended
+  severity: low
+  maintainers:
+    - team: platform-infrastructure
+      slack: "#platform-lifecycle"
+  last_updated: "2026-03-15"
+
+policy:
+  trigger:
+    type: channel-promotion
+    description: "Triggered when a new version is promoted to the stable channel"
+    auto_initiate: false
+    lead_time_days: 0
+    hard_deadline: false
+    deadline_behavior: "notify-only"
+    opt_in_required: true
+    opt_in_mechanism: "Teams subscribe via terraforge.yaml annotation: lifecycle.terraforge/auto-upgrade: recommended"
+
+  approval:
+    initial_approval:
+      required: false
+      description: "No initial approval required; teams control their own upgrade timing"
+    team_level_approval:
+      required: true
+      approvers:
+        - service-owner
+      timeout_hours: 0
+      description: "Each team approves their own upgrades; no timeout since this is opt-in"
+
+  waves:
+    - name: early-adopters
+      description: "Teams that have opted in to automatic recommended upgrades"
+      order: 1
+      target_selector:
+        annotations:
+          lifecycle.terraforge/auto-upgrade: "recommended"
+          lifecycle.terraforge/adoption-tier: "early"
+        environments:
+          - staging
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "weekdays 09:00-17:00 UTC"
+      success_criteria:
+        min_duration: 72h
+        health_check:
+          type: synthetic
+          endpoint: "/healthz"
+          interval: 60s
+          success_threshold: 3
+          failure_threshold: 3
+        error_rate_threshold: 0.1%
+        latency_p99_threshold: "+15% vs baseline"
+        rollback_on_breach: true
+      gates:
+        - name: smoke-tests
+          type: automated
+          command: "terraforge lifecycle test smoke --wave early-adopters"
+          blocking: true
+
+    - name: early-adopters-prod
+      description: "Early adopter teams in production after staging validation"
+      order: 2
+      target_selector:
+        annotations:
+          lifecycle.terraforge/auto-upgrade: "recommended"
+          lifecycle.terraforge/adoption-tier: "early"
+        environments:
+          - production
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "tuesday-thursday 10:00-16:00 UTC"
+        blackout_dates:
+          - "2026-11-26/2026-11-30"
+          - "2026-12-23/2027-01-02"
+      success_criteria:
+        min_duration: 168h
+        health_check:
+          type: synthetic
+          endpoint: "/healthz"
+          interval: 30s
+          success_threshold: 5
+          failure_threshold: 2
+        error_rate_threshold: 0.01%
+        latency_p99_threshold: "+10% vs baseline"
+        availability_threshold: 99.95%
+        rollback_on_breach: true
+      gates:
+        - name: prod-validation
+          type: automated
+          command: "terraforge lifecycle test integration --wave early-adopters-prod --env production"
+          blocking: true
+        - name: team-signoff
+          type: manual
+          approvers:
+            - service-owner
+          timeout_hours: 0
+          blocking: true
+          description: "Service owner confirms production upgrade is successful"
+
+    - name: general-availability
+      description: "All teams that have opted in to recommended upgrades"
+      order: 3
+      target_selector:
+        annotations:
+          lifecycle.terraforge/auto-upgrade: "recommended"
+        environments:
+          - staging
+          - production
+        exclude_annotations:
+          lifecycle.terraforge/adoption-tier: "early"
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "weekdays 09:00-17:00 UTC"
+        blackout_dates:
+          - "2026-11-26/2026-11-30"
+          - "2026-12-23/2027-01-02"
+      success_criteria:
+        min_duration: 168h
+        health_check:
+          type: synthetic
+          endpoint: "/healthz"
+          interval: 60s
+          success_threshold: 3
+          failure_threshold: 3
+        error_rate_threshold: 0.05%
+        latency_p99_threshold: "+10% vs baseline"
+        rollback_on_breach: true
+      gates:
+        - name: integration-tests
+          type: automated
+          command: "terraforge lifecycle test integration --wave general-availability"
+          blocking: true
+
+  rollback:
+    auto_rollback:
+      enabled: true
+      triggers:
+        - type: error_rate
+          threshold: 1.0%
+          window: 10m
+          description: "Auto-rollback if error rate exceeds 1% in any 10-minute window"
+        - type: latency_p99
+          threshold: "+100% vs baseline"
+          window: 15m
+          description: "Auto-rollback if P99 latency doubles over baseline for 15 minutes"
+        - type: health_check
+          consecutive_failures: 5
+          description: "Auto-rollback after 5 consecutive health check failures"
+    manual_rollback:
+      enabled: true
+      authorized_roles:
+        - service-owner
+        - platform-infrastructure
+        - oncall-sre
+      cooldown_after_rollback: 48h
+      max_rollback_attempts: 3
+    rollback_strategy:
+      type: "version-revert"
+      preserve_data: true
+      snapshot_before_rollback: true
+
+  notifications:
+    channels:
+      slack:
+        - channel: "#platform-lifecycle"
+          events: [wave_started, wave_completed, rollback_triggered, policy_completed]
+        - channel: "{{team.slack_channel}}"
+          events: [upgrade_available, upgrade_scheduled, upgrade_completed, rollback_triggered]
+      email:
+        - recipients: ["{{service_owner.email}}"]
+          events: [upgrade_available, upgrade_scheduled, upgrade_completed]
+      jira:
+        - project: "{{team.jira_project}}"
+          issue_type: Task
+          events: [upgrade_available]
+          auto_create: true
+          fields:
+            labels: ["lifecycle", "recommended-upgrade"]
+            priority: Low
+
+    templates:
+      upgrade_available: |
+        :arrow_up: *Recommended Upgrade Available*
+        Service: {{service.name}}
+        Current version: {{source_version}}
+        Recommended version: {{target_version}}
+        Channel: {{channel.name}}
+        Action: Opt in via `terraforge lifecycle upgrade --approve`
+      upgrade_completed: |
+        :white_check_mark: *Upgrade Completed Successfully*
+        Service: {{service.name}}
+        Version: {{source_version}} -> {{target_version}}
+        Duration: {{upgrade.duration}}
+        Health: All checks passing

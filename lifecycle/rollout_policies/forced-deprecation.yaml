@@ -1,0 +1,375 @@
+apiVersion: terraforge/v1
+kind: RolloutPolicy
+metadata:
+  name: forced-deprecation
+  description: "Rollout policy for forced deprecation upgrades when a version reaches end-of-life"
+  category: deprecation
+  severity: critical
+  maintainers:
+    - team: platform-infrastructure
+      slack: "#platform-lifecycle"
+  last_updated: "2026-03-15"
+
+policy:
+  trigger:
+    type: eol-deadline
+    description: "Triggered when a version enters forced migration period before EOL"
+    auto_initiate: true
+    lead_time_days: 90
+    hard_deadline: true
+    deadline_behavior: "block-deployments"
+    deadline_block_scope: "Prevent any deployment using deprecated version after EOL date"
+
+  approval:
+    initial_approval:
+      required: true
+      approvers:
+        - platform-infrastructure-leads
+      timeout_hours: 48
+      escalation:
+        - after_hours: 48
+          notify: engineering-directors
+        - after_hours: 96
+          auto_approve: true
+          reason: "EOL deadline approaching; auto-approved to prevent service disruption"
+
+  waves:
+    - name: canary-internal
+      description: "Internal platform team canary services"
+      order: 1
+      target_selector:
+        labels:
+          team: platform
+          tier: canary
+        environments:
+          - development
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "weekdays 09:00-17:00 UTC"
+      success_criteria:
+        min_duration: 24h
+        health_check:
+          type: synthetic
+          endpoint: "/healthz"
+          interval: 60s
+          success_threshold: 3
+          failure_threshold: 2
+        error_rate_threshold: 0.1%
+        latency_p99_threshold: "+10% vs baseline"
+        rollback_on_breach: true
+      gates:
+        - name: smoke-tests
+          type: automated
+          command: "terraforge lifecycle test smoke --wave canary-internal"
+          blocking: true
+        - name: metrics-check
+          type: automated
+          command: "terraforge lifecycle metrics check --wave canary-internal --duration 24h"
+          blocking: true
+
+    - name: early-adopters-staging
+      description: "Early adopter teams in staging environments"
+      order: 2
+      target_selector:
+        labels:
+          adoption_tier: early
+        environments:
+          - staging
+      percentage: 100
+      schedule:
+        start_delay: 24h
+        window: "weekdays 09:00-17:00 UTC"
+      success_criteria:
+        min_duration: 48h
+        health_check:
+          type: synthetic
+          endpoint: "/healthz"
+          interval: 60s
+          success_threshold: 3
+          failure_threshold: 2
+        error_rate_threshold: 0.1%
+        latency_p99_threshold: "+10% vs baseline"
+        rollback_on_breach: true
+      gates:
+        - name: integration-tests
+          type: automated
+          command: "terraforge lifecycle test integration --wave early-adopters-staging"
+          blocking: true
+        - name: early-adopter-feedback
+          type: manual
+          approvers:
+            - early-adopter-leads
+          timeout_hours: 24
+          blocking: true
+
+    - name: all-staging
+      description: "All remaining staging environments"
+      order: 3
+      target_selector:
+        environments:
+          - staging
+        exclude_labels:
+          adoption_tier: early
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "weekdays 06:00-18:00 UTC"
+      success_criteria:
+        min_duration: 72h
+        health_check:
+          type: synthetic
+          endpoint: "/healthz"
+          interval: 60s
+          success_threshold: 3
+          failure_threshold: 2
+        error_rate_threshold: 0.05%
+        latency_p99_threshold: "+5% vs baseline"
+        rollback_on_breach: true
+      gates:
+        - name: full-regression
+          type: automated
+          command: "terraforge lifecycle test regression --wave all-staging"
+          blocking: true
+        - name: load-test
+          type: automated
+          command: "terraforge lifecycle test load --wave all-staging --duration 2h"
+          blocking: true
+        - name: staging-signoff
+          type: manual
+          approvers:
+            - platform-infrastructure-leads
+            - service-reliability-leads
+          timeout_hours: 48
+          blocking: true
+
+    - name: canary-prod
+      description: "Production canary instances (low-traffic, non-critical services)"
+      order: 4
+      target_selector:
+        labels:
+          tier: canary
+          criticality: low
+        environments:
+          - production
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "tuesday-thursday 10:00-16:00 UTC"
+        blackout_dates:
+          - "2026-11-26/2026-11-30"  # Thanksgiving
+          - "2026-12-23/2027-01-02"  # Holiday freeze
+      success_criteria:
+        min_duration: 96h
+        health_check:
+          type: synthetic
+          endpoint: "/healthz"
+          interval: 30s
+          success_threshold: 5
+          failure_threshold: 2
+        error_rate_threshold: 0.01%
+        latency_p99_threshold: "+5% vs baseline"
+        availability_threshold: 99.95%
+        rollback_on_breach: true
+      gates:
+        - name: prod-smoke
+          type: automated
+          command: "terraforge lifecycle test smoke --wave canary-prod --env production"
+          blocking: true
+        - name: observability-check
+          type: automated
+          command: "terraforge lifecycle metrics check --wave canary-prod --duration 96h --strict"
+          blocking: true
+        - name: prod-canary-approval
+          type: manual
+          approvers:
+            - platform-infrastructure-leads
+            - oncall-sre
+          timeout_hours: 72
+          blocking: true
+
+    - name: batch-prod
+      description: "Production batch rollout in percentage-based increments"
+      order: 5
+      target_selector:
+        environments:
+          - production
+        exclude_labels:
+          tier: canary
+          criticality: critical
+      percentage_schedule:
+        - percentage: 10
+          hold_duration: 48h
+          gate:
+            name: batch-10-check
+            type: automated
+            command: "terraforge lifecycle metrics check --wave batch-prod --batch 10"
+        - percentage: 25
+          hold_duration: 48h
+          gate:
+            name: batch-25-check
+            type: automated
+            command: "terraforge lifecycle metrics check --wave batch-prod --batch 25"
+        - percentage: 50
+          hold_duration: 48h
+          gate:
+            name: batch-50-check
+            type: automated
+            command: "terraforge lifecycle metrics check --wave batch-prod --batch 50"
+            additional_gate:
+              name: batch-50-approval
+              type: manual
+              approvers:
+                - platform-infrastructure-leads
+                - engineering-directors
+              blocking: true
+        - percentage: 100
+          hold_duration: 0h
+      schedule:
+        window: "tuesday-thursday 10:00-16:00 UTC"
+        blackout_dates:
+          - "2026-11-26/2026-11-30"
+          - "2026-12-23/2027-01-02"
+      success_criteria:
+        health_check:
+          type: synthetic
+          endpoint: "/healthz"
+          interval: 30s
+          success_threshold: 5
+          failure_threshold: 2
+        error_rate_threshold: 0.01%
+        latency_p99_threshold: "+5% vs baseline"
+        availability_threshold: 99.95%
+        rollback_on_breach: true
+
+    - name: stragglers
+      description: "Final wave for remaining services including critical tier; forced migration"
+      order: 6
+      target_selector:
+        environments:
+          - production
+        labels:
+          criticality: critical
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "tuesday-wednesday 10:00-14:00 UTC"
+        blackout_dates:
+          - "2026-11-26/2026-11-30"
+          - "2026-12-23/2027-01-02"
+      success_criteria:
+        min_duration: 168h
+        health_check:
+          type: synthetic
+          endpoint: "/healthz"
+          interval: 15s
+          success_threshold: 5
+          failure_threshold: 1
+        error_rate_threshold: 0.005%
+        latency_p99_threshold: "+3% vs baseline"
+        availability_threshold: 99.99%
+        rollback_on_breach: true
+      gates:
+        - name: critical-service-readiness
+          type: manual
+          approvers:
+            - service-owner
+            - platform-infrastructure-leads
+            - engineering-vp
+          timeout_hours: 168
+          blocking: true
+          escalation:
+            after_hours: 168
+            notify: cto-office
+        - name: runbook-verified
+          type: manual
+          description: "Verify rollback runbook is tested and ready"
+          approvers:
+            - oncall-sre
+          blocking: true
+        - name: war-room-scheduled
+          type: manual
+          description: "War room bridge scheduled for migration window"
+          approvers:
+            - oncall-sre
+          blocking: true
+
+  rollback:
+    auto_rollback:
+      enabled: true
+      triggers:
+        - type: error_rate
+          threshold: 0.5%
+          window: 5m
+          description: "Auto-rollback if error rate exceeds 0.5% in any 5-minute window"
+        - type: latency_p99
+          threshold: "+50% vs baseline"
+          window: 10m
+          description: "Auto-rollback if P99 latency exceeds 50% over baseline for 10 minutes"
+        - type: availability
+          threshold: 99.5%
+          window: 15m
+          description: "Auto-rollback if availability drops below 99.5% for 15 minutes"
+        - type: health_check
+          consecutive_failures: 3
+          description: "Auto-rollback after 3 consecutive health check failures"
+    manual_rollback:
+      enabled: true
+      authorized_roles:
+        - platform-infrastructure
+        - oncall-sre
+        - service-owner
+      cooldown_after_rollback: 24h
+      max_rollback_attempts: 3
+    rollback_strategy:
+      type: "version-revert"
+      preserve_data: true
+      snapshot_before_rollback: true
+      post_rollback_validation:
+        command: "terraforge lifecycle test smoke --post-rollback"
+        timeout: 300s
+
+  notifications:
+    channels:
+      slack:
+        - channel: "#platform-lifecycle"
+          events: [wave_started, wave_completed, gate_pending, rollback_triggered, policy_completed]
+        - channel: "#engineering-announcements"
+          events: [policy_started, policy_completed, rollback_triggered]
+        - channel: "#oncall-sre"
+          events: [rollback_triggered, gate_timeout, escalation]
+      email:
+        - recipients: ["platform-infra@company.com"]
+          events: [wave_started, wave_completed, policy_completed]
+        - recipients: ["engineering-all@company.com"]
+          events: [policy_started, policy_completed]
+      pagerduty:
+        - service: platform-lifecycle
+          severity: warning
+          events: [rollback_triggered, gate_timeout]
+        - service: platform-lifecycle
+          severity: critical
+          events: [auto_rollback_failed, policy_deadline_breach]
+      jira:
+        - project: PLATFORM
+          issue_type: Task
+          events: [policy_started]
+          auto_create: true
+          fields:
+            labels: ["lifecycle", "forced-deprecation"]
+            priority: High
+
+    templates:
+      wave_started: |
+        :rotating_light: *Forced Deprecation Rollout - Wave Started*
+        Wave: {{wave.name}}
+        Target: {{wave.target_count}} resources
+        Version: {{source_version}} -> {{target_version}}
+        Schedule: {{wave.schedule.window}}
+      rollback_triggered: |
+        :warning: *ROLLBACK TRIGGERED*
+        Wave: {{wave.name}}
+        Trigger: {{rollback.trigger.type}} - {{rollback.trigger.description}}
+        Current value: {{rollback.trigger.current_value}}
+        Threshold: {{rollback.trigger.threshold}}
+        Action: Reverting to {{source_version}}

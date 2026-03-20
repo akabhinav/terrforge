@@ -1,0 +1,221 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_rds_instance
+  category: database
+  display_name: RDS Database Instance
+  description: >-
+    Amazon RDS database instance providing managed relational databases
+    with automated backups, patching, Multi-AZ failover, and read replicas
+    for MySQL, PostgreSQL, MariaDB, Oracle, and SQL Server engines.
+spec:
+  inputs:
+    required:
+      - name: identifier
+        type: string
+        description: The RDS instance identifier
+        validation:
+          pattern: "^[a-z][a-z0-9-]*$"
+          max_length: 63
+        immutable: true
+      - name: engine
+        type: string
+        description: The database engine
+        validation:
+          allowed_values:
+            - mysql
+            - postgres
+            - mariadb
+            - oracle-ee
+            - oracle-se2
+            - sqlserver-ee
+            - sqlserver-se
+            - sqlserver-ex
+            - sqlserver-web
+      - name: engine_version
+        type: string
+        description: The engine version
+      - name: instance_class
+        type: string
+        description: The RDS instance class
+      - name: allocated_storage
+        type: integer
+        description: Allocated storage in GiB
+        validation:
+          min: 20
+    optional:
+      - name: db_name
+        type: string
+        description: Name of the database to create
+      - name: username
+        type: string
+        description: Master username
+        sensitive: true
+      - name: password
+        type: string
+        description: Master password
+        sensitive: true
+      - name: manage_master_user_password
+        type: boolean
+        description: Let RDS manage the master password via Secrets Manager
+        default: true
+      - name: storage_type
+        type: string
+        description: Storage type
+        default: gp3
+        validation:
+          allowed_values:
+            - gp2
+            - gp3
+            - io1
+            - io2
+      - name: max_allocated_storage
+        type: integer
+        description: Maximum storage for autoscaling
+      - name: storage_encrypted
+        type: boolean
+        description: Encrypt storage at rest
+        default: true
+      - name: kms_key_id
+        type: string
+        description: KMS key ARN for encryption
+      - name: multi_az
+        type: boolean
+        description: Enable Multi-AZ deployment
+        default: true
+      - name: db_subnet_group_name
+        type: string
+        description: DB subnet group name
+      - name: vpc_security_group_ids
+        type: list
+        description: VPC security group IDs
+        default: []
+      - name: publicly_accessible
+        type: boolean
+        description: Whether the instance is publicly accessible
+        default: false
+      - name: port
+        type: integer
+        description: Database port
+      - name: backup_retention_period
+        type: integer
+        description: Backup retention period in days
+        default: 7
+        validation:
+          min: 0
+          max: 35
+      - name: backup_window
+        type: string
+        description: Preferred backup window (UTC)
+        default: "03:00-04:00"
+      - name: maintenance_window
+        type: string
+        description: Preferred maintenance window (UTC)
+        default: "sun:05:00-sun:06:00"
+      - name: deletion_protection
+        type: boolean
+        description: Enable deletion protection
+        default: true
+      - name: skip_final_snapshot
+        type: boolean
+        description: Skip final snapshot on deletion
+        default: false
+      - name: performance_insights_enabled
+        type: boolean
+        description: Enable Performance Insights
+        default: true
+      - name: monitoring_interval
+        type: integer
+        description: Enhanced monitoring interval in seconds
+        default: 60
+        validation:
+          allowed_values:
+            - 0
+            - 1
+            - 5
+            - 10
+            - 15
+            - 30
+            - 60
+      - name: auto_minor_version_upgrade
+        type: boolean
+        description: Enable auto minor version upgrade
+        default: true
+      - name: copy_tags_to_snapshot
+        type: boolean
+        description: Copy tags to snapshots
+        default: true
+      - name: iam_database_authentication_enabled
+        type: boolean
+        description: Enable IAM database authentication
+        default: true
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: instance_id
+      type: string
+      description: The RDS instance identifier
+      source: aws_db_instance.this.id
+    - name: arn
+      type: string
+      description: The ARN of the RDS instance
+      source: aws_db_instance.this.arn
+    - name: endpoint
+      type: string
+      description: The connection endpoint
+      source: aws_db_instance.this.endpoint
+    - name: address
+      type: string
+      description: The hostname of the RDS instance
+      source: aws_db_instance.this.address
+    - name: port
+      type: integer
+      description: The database port
+      source: aws_db_instance.this.port
+    - name: resource_id
+      type: string
+      description: The RDS resource ID
+      source: aws_db_instance.this.resource_id
+    - name: hosted_zone_id
+      type: string
+      description: The canonical hosted zone ID
+      source: aws_db_instance.this.hosted_zone_id
+  compliance:
+    encryption:
+      required: true
+      default_algorithm: "aws:kms"
+      kms_supported: true
+      at_rest: true
+      in_transit: true
+    public_access:
+      allowed: false
+      default: false
+      block_by_default: true
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - DataClassification
+        - BackupSchedule
+      propagate: true
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_db_instance
+  feature_flags:
+    enable_performance_insights:
+      description: Enable Performance Insights monitoring
+      default: true
+      stable: true
+    enable_enhanced_monitoring:
+      description: Enable Enhanced Monitoring with OS-level metrics
+      default: true
+      stable: true

@@ -1,0 +1,160 @@
+apiVersion: terraforge/v1
+kind: ChannelDefinition
+metadata:
+  name: lambda-channels
+  description: AWS Lambda runtime channels for Python and Node.js runtimes
+  service: lambda
+  provider: aws
+  maintainers:
+    - team: platform-serverless
+      slack: "#platform-lambda"
+  last_updated: "2026-03-15"
+
+runtime_families:
+  python:
+    channels:
+      - name: latest
+        description: "Latest available Python runtime; for development and early adoption"
+        current_runtime: python3.12
+        previous_runtime: python3.11
+        target_environments:
+          - development
+          - sandbox
+        auto_upgrade: true
+        upgrade_window: "immediate"
+        stability: beta
+        sla: "best-effort"
+
+      - name: stable
+        description: "Production-recommended Python runtime; validated through latest channel"
+        current_runtime: python3.11
+        previous_runtime: python3.10
+        target_environments:
+          - staging
+          - production
+        auto_upgrade: false
+        upgrade_window: "deployment-pipeline"
+        stability: stable
+        sla: "99.95%"
+
+      - name: lts
+        description: "Long-term support Python runtime; extended maintenance window"
+        current_runtime: python3.10
+        previous_runtime: python3.9
+        target_environments:
+          - production-regulated
+        auto_upgrade: false
+        upgrade_window: "change-advisory-board"
+        stability: lts
+        sla: "99.99%"
+        notes: "python3.10 approaching deprecation; plan migration to stable channel"
+
+  nodejs:
+    channels:
+      - name: latest
+        description: "Latest available Node.js runtime; for development and early adoption"
+        current_runtime: nodejs22.x
+        previous_runtime: nodejs20.x
+        target_environments:
+          - development
+          - sandbox
+        auto_upgrade: true
+        upgrade_window: "immediate"
+        stability: beta
+        sla: "best-effort"
+
+      - name: stable
+        description: "Production-recommended Node.js runtime; validated through latest channel"
+        current_runtime: nodejs20.x
+        previous_runtime: nodejs18.x
+        target_environments:
+          - staging
+          - production
+        auto_upgrade: false
+        upgrade_window: "deployment-pipeline"
+        stability: stable
+        sla: "99.95%"
+
+      - name: lts
+        description: "Long-term support Node.js runtime; extended maintenance window"
+        current_runtime: nodejs18.x
+        previous_runtime: nodejs16.x
+        target_environments:
+          - production-regulated
+        auto_upgrade: false
+        upgrade_window: "change-advisory-board"
+        stability: lts
+        sla: "99.99%"
+        notes: "nodejs18.x approaching deprecation; plan migration to stable channel"
+
+promotion_policy:
+  latest_to_stable:
+    min_soak_days: 21
+    required_gates:
+      - name: dependency-scan
+        description: "All common dependencies verified compatible with runtime"
+        type: automated
+        threshold: "Top 50 internal packages pass CI on target runtime"
+      - name: layer-compatibility
+        description: "Shared Lambda layers verified functional on target runtime"
+        type: automated
+        threshold: "All published layers pass import tests"
+      - name: cold-start-regression
+        description: "Cold start performance within acceptable bounds"
+        type: automated
+        threshold: "P99 cold start within 20% of previous runtime"
+      - name: integration-tests
+        description: "Integration test suite passes on target runtime"
+        type: automated
+        threshold: "100% pass rate across all Lambda integration tests"
+      - name: serverless-team-approval
+        description: "Serverless platform team reviews and approves promotion"
+        type: manual
+        approvers:
+          - platform-serverless-leads
+    rollback_on_failure: true
+    notification_channels:
+      - slack: "#platform-lambda-releases"
+      - email: "platform-serverless@company.com"
+
+  stable_to_lts:
+    min_soak_days: 60
+    required_gates:
+      - name: stable-channel-health
+        description: "All stable channel functions healthy for soak period"
+        type: automated
+        threshold: "Error rate < 0.1% for 60 days"
+      - name: incident-free
+        description: "No P1/P2 incidents attributed to this runtime"
+        type: automated
+        threshold: "Zero P1/P2 runtime-related incidents"
+      - name: security-scan
+        description: "No known vulnerabilities in runtime base image"
+        type: automated
+        threshold: "Zero critical CVEs in runtime"
+      - name: compliance-review
+        description: "Compliance team verifies runtime meets regulatory requirements"
+        type: manual
+        approvers:
+          - compliance-team
+    rollback_on_failure: false
+    notification_channels:
+      - slack: "#platform-lambda-releases"
+      - email: "platform-serverless@company.com"
+
+  deprecation_policy:
+    warning_period_days: 180
+    forced_migration_period_days: 90
+    notification_cadence:
+      - trigger: deprecation_announced
+        frequency: once
+        channels: [slack, email, jira]
+      - trigger: 90_days_before_eol
+        frequency: weekly
+        channels: [slack, email]
+      - trigger: 30_days_before_eol
+        frequency: daily
+        channels: [slack, email, pagerduty]
+    runtime_specific_notes:
+      python: "AWS blocks new function creation on deprecated runtimes 30 days before EOL; existing functions continue to run"
+      nodejs: "AWS blocks new function creation on deprecated runtimes 30 days before EOL; existing functions continue to run"

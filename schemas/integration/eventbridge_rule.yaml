@@ -1,0 +1,89 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_eventbridge_rule
+  category: integration
+  display_name: EventBridge Rule
+  description: >-
+    Amazon EventBridge rule for matching incoming events and routing them
+    to targets based on event patterns or schedules. Supports cross-account
+    event delivery and content-based filtering.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: The name of the EventBridge rule
+        validation:
+          pattern: "^[a-zA-Z0-9._-]+$"
+          max_length: 64
+    optional:
+      - name: description
+        type: string
+        description: Description of the rule
+        validation:
+          max_length: 512
+      - name: event_bus_name
+        type: string
+        description: Event bus name (default bus if omitted)
+        default: default
+      - name: event_pattern
+        type: string
+        description: JSON-encoded event pattern for matching
+      - name: schedule_expression
+        type: string
+        description: Schedule expression (rate or cron)
+      - name: state
+        type: string
+        description: State of the rule
+        default: ENABLED
+        validation:
+          allowed_values:
+            - ENABLED
+            - DISABLED
+      - name: role_arn
+        type: string
+        description: IAM role ARN for target invocation
+      - name: targets
+        type: list
+        description: List of targets for the rule
+        default: []
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: rule_id
+      type: string
+      description: The ID of the rule
+      source: aws_cloudwatch_event_rule.this.id
+    - name: arn
+      type: string
+      description: The ARN of the rule
+      source: aws_cloudwatch_event_rule.this.arn
+    - name: name
+      type: string
+      description: The name of the rule
+      source: aws_cloudwatch_event_rule.this.name
+  compliance:
+    encryption:
+      required: false
+      kms_supported: false
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_cloudwatch_event_rule

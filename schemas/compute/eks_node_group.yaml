@@ -1,0 +1,129 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_eks_node_group
+  category: compute
+  display_name: EKS Managed Node Group
+  description: >-
+    Amazon EKS managed node group providing automated provisioning and
+    lifecycle management of EC2 instances for Kubernetes workloads with
+    auto-scaling and rolling updates.
+spec:
+  inputs:
+    required:
+      - name: cluster_name
+        type: string
+        description: Name of the EKS cluster
+      - name: node_group_name
+        type: string
+        description: Name of the node group
+        validation:
+          pattern: "^[a-zA-Z][a-zA-Z0-9-]*$"
+      - name: node_role_arn
+        type: string
+        description: ARN of the IAM role for the node group
+      - name: subnet_ids
+        type: list
+        description: Subnet IDs for the node group instances
+        validation:
+          min_items: 1
+    optional:
+      - name: instance_types
+        type: list
+        description: List of EC2 instance types for the node group
+        default:
+          - m5.large
+      - name: ami_type
+        type: string
+        description: AMI type for the node group
+        default: AL2_x86_64
+        validation:
+          allowed_values:
+            - AL2_x86_64
+            - AL2_x86_64_GPU
+            - AL2_ARM_64
+            - AL2023_x86_64_STANDARD
+            - AL2023_ARM_64_STANDARD
+            - BOTTLEROCKET_x86_64
+            - BOTTLEROCKET_ARM_64
+      - name: capacity_type
+        type: string
+        description: Capacity type (ON_DEMAND or SPOT)
+        default: ON_DEMAND
+        validation:
+          allowed_values:
+            - ON_DEMAND
+            - SPOT
+      - name: disk_size
+        type: integer
+        description: Disk size in GiB for worker nodes
+        default: 50
+      - name: desired_size
+        type: integer
+        description: Desired number of nodes
+        default: 2
+      - name: min_size
+        type: integer
+        description: Minimum number of nodes
+        default: 1
+      - name: max_size
+        type: integer
+        description: Maximum number of nodes
+        default: 5
+      - name: max_unavailable
+        type: integer
+        description: Maximum number of unavailable nodes during update
+        default: 1
+      - name: labels
+        type: map
+        description: Kubernetes labels for the nodes
+        default: {}
+      - name: taints
+        type: list
+        description: Kubernetes taints for the nodes
+        default: []
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: node_group_id
+      type: string
+      description: The EKS node group ID
+      source: aws_eks_node_group.this.id
+    - name: arn
+      type: string
+      description: The ARN of the node group
+      source: aws_eks_node_group.this.arn
+    - name: status
+      type: string
+      description: Status of the node group
+      source: aws_eks_node_group.this.status
+    - name: autoscaling_groups
+      type: list
+      description: Auto Scaling group names associated with the node group
+      source: aws_eks_node_group.this.resources[0].autoscaling_groups
+  compliance:
+    encryption:
+      required: true
+      kms_supported: true
+      at_rest: true
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Team
+      propagate: true
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_eks_node_group

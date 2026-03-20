@@ -1,0 +1,170 @@
+# TerraForge Lifecycle Check - GitHub Actions Workflow
+# Daily cron job for drift detection, cost analysis, and security scanning
+
+name: TerraForge Lifecycle Check
+
+on:
+  schedule:
+    - cron: '0 6 * * *'  # Daily at 6 AM UTC
+  workflow_dispatch:
+    inputs:
+      check_type:
+        description: 'Type of check to run'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - drift
+          - cost
+          - security
+
+permissions:
+  contents: read
+  issues: write
+  id-token: write
+
+env:
+  TERRFORGE_VERSION: "1.0.0"
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+jobs:
+  lifecycle-check:
+    name: Lifecycle Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.7.0"
+          terraform_wrapper: false
+
+      - name: Install TerraForge
+        run: |
+          pip install terrforge==${{ env.TERRFORGE_VERSION }}
+
+      - name: Run Watchtower - Drift Detection
+        id: watchtower
+        if: >
+          github.event.inputs.check_type == 'all' ||
+          github.event.inputs.check_type == 'drift' ||
+          github.event_name == 'schedule'
+        run: |
+          terrforge watchtower --config terrforge.yaml --format json > watchtower_report.json 2>&1
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+
+          # Parse drift summary
+          DRIFT_COUNT=$(python3 -c "
+          import json
+          with open('watchtower_report.json') as f:
+              report = json.load(f)
+          print(report.get('drift_count', 0))
+          ")
+          echo "drift_count=${DRIFT_COUNT}" >> "$GITHUB_OUTPUT"
+
+      - name: Run Analyzer - Cost & Resource Analysis
+        id: analyzer
+        if: >
+          github.event.inputs.check_type == 'all' ||
+          github.event.inputs.check_type == 'cost' ||
+          github.event_name == 'schedule'
+        run: |
+          terrforge analyzer --config terrforge.yaml --format json > analyzer_report.json 2>&1
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Run Security Scan
+        id: security
+        if: >
+          github.event.inputs.check_type == 'all' ||
+          github.event.inputs.check_type == 'security' ||
+          github.event_name == 'schedule'
+        run: |
+          terrforge security-scan --config terrforge.yaml --format json > security_report.json 2>&1
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Create Issue on Drift Detected
+        if: >
+          always() &&
+          steps.watchtower.outputs.drift_count != '0' &&
+          steps.watchtower.outputs.drift_count != ''
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+
+            let watchtowerReport = {};
+            if (fs.existsSync('watchtower_report.json')) {
+              watchtowerReport = JSON.parse(fs.readFileSync('watchtower_report.json', 'utf8'));
+            }
+
+            let analyzerReport = {};
+            if (fs.existsSync('analyzer_report.json')) {
+              analyzerReport = JSON.parse(fs.readFileSync('analyzer_report.json', 'utf8'));
+            }
+
+            let securityReport = {};
+            if (fs.existsSync('security_report.json')) {
+              securityReport = JSON.parse(fs.readFileSync('security_report.json', 'utf8'));
+            }
+
+            const driftCount = watchtowerReport.drift_count || 0;
+            const driftItems = (watchtowerReport.drifted_resources || [])
+              .map(r => `- **${r.resource}**: ${r.change_summary}`)
+              .join('\n');
+
+            const title = `[TerraForge] Drift detected: ${driftCount} resource(s) - ${new Date().toISOString().split('T')[0]}`;
+
+            const body = `## Infrastructure Drift Report
+
+            **Date:** ${new Date().toISOString()}
+            **Drifted Resources:** ${driftCount}
+
+            ### Drifted Resources
+            ${driftItems || 'See full report in workflow run.'}
+
+            ### Recommended Actions
+            - Review each drifted resource to determine if the drift is intentional
+            - Run \`terrforge plan\` to see full diff
+            - Apply changes with \`terrforge apply\` or update config to match actual state
+
+            ### Workflow Run
+            ${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}
+
+            ---
+            *Automated report by TerraForge Lifecycle Check*
+            `;
+
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: title,
+              body: body,
+              labels: ['terrforge', 'drift', 'infrastructure'],
+            });
+
+      - name: Upload Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lifecycle-reports-${{ github.run_number }}
+          path: |
+            watchtower_report.json
+            analyzer_report.json
+            security_report.json
+          retention-days: 30

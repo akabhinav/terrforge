@@ -1,0 +1,157 @@
+[build-system]
+requires = ["setuptools>=68.0", "setuptools-scm>=8.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "terraforge"
+version = "0.1.0"
+description = "TerraForge - Schema-driven Terraform infrastructure platform with code generation, policy enforcement, and lifecycle management"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.11"
+authors = [
+    {name = "TerraForge Team"},
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: System :: Systems Administration",
+    "Topic :: Software Development :: Code Generators",
+]
+keywords = ["terraform", "infrastructure", "iac", "code-generation", "aws"]
+
+dependencies = [
+    "click>=8.1",
+    "jinja2>=3.1",
+    "pyyaml>=6.0",
+    "jsonschema>=4.20",
+    "requests>=2.31",
+    "feedparser>=6.0",
+    "boto3>=1.34",
+    "regopython>=0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "pytest-xdist>=3.5",
+    "pytest-mock>=3.12",
+    "black>=24.0",
+    "ruff>=0.2",
+    "mypy>=1.8",
+    "types-PyYAML>=6.0",
+    "types-requests>=2.31",
+    "types-jsonschema>=4.20",
+    "boto3-stubs[s3,dynamodb,iam,sts]>=1.34",
+    "pre-commit>=3.6",
+]
+docs = [
+    "mkdocs>=1.5",
+    "mkdocs-material>=9.5",
+    "mkdocstrings[python]>=0.24",
+]
+
+[project.scripts]
+terraforge-gen = "generator.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/terraforge/terraforge"
+Documentation = "https://terraforge.github.io/terraforge"
+Repository = "https://github.com/terraforge/terraforge"
+Issues = "https://github.com/terraforge/terraforge/issues"
+
+# =============================================================================
+# Tool Configuration
+# =============================================================================
+
+[tool.setuptools.packages.find]
+include = ["generator*", "engine*", "orchestrator*", "cli*", "lifecycle*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+markers = [
+    "unit: Unit tests (no external dependencies)",
+    "integration: Integration tests (requires LocalStack)",
+    "compliance: Policy compliance tests",
+    "slow: Tests that take a long time to run",
+]
+addopts = [
+    "-v",
+    "--strict-markers",
+    "--tb=short",
+    "--cov=generator",
+    "--cov=engine",
+    "--cov-report=term-missing",
+    "--cov-report=html:reports/coverage",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["generator", "engine", "orchestrator", "cli", "lifecycle", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "N",    # pep8-naming
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "SIM",  # flake8-simplify
+    "TCH",  # flake8-type-checking
+    "RUF",  # ruff-specific rules
+    "S",    # flake8-bandit (security)
+    "C4",   # flake8-comprehensions
+    "DTZ",  # flake8-datetimez
+    "T20",  # flake8-print
+    "PT",   # flake8-pytest-style
+]
+ignore = [
+    "E501",   # line too long (handled by formatter)
+    "S101",   # assert usage (fine in tests)
+    "T201",   # print statements (used in CLI)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["generator", "engine", "orchestrator", "cli", "lifecycle"]
+
+[tool.black]
+target-version = ["py311"]
+line-length = 100
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+strict_optional = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = [
+    "feedparser.*",
+    "regopython.*",
+]
+ignore_missing_imports = true

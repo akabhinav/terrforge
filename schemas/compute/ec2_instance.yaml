@@ -1,0 +1,150 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_ec2_instance
+  category: compute
+  display_name: EC2 Instance
+  description: >-
+    Amazon EC2 virtual server instance providing resizable compute capacity
+    with configurable instance types, storage, networking, and security options.
+spec:
+  inputs:
+    required:
+      - name: ami
+        type: string
+        description: The AMI ID for the instance
+        immutable: true
+      - name: instance_type
+        type: string
+        description: The EC2 instance type
+      - name: subnet_id
+        type: string
+        description: The VPC subnet ID to launch in
+    optional:
+      - name: key_name
+        type: string
+        description: Key pair name for SSH access
+      - name: security_group_ids
+        type: list
+        description: List of security group IDs
+        default: []
+      - name: associate_public_ip_address
+        type: boolean
+        description: Associate a public IP address
+        default: false
+      - name: iam_instance_profile
+        type: string
+        description: IAM instance profile name
+      - name: user_data
+        type: string
+        description: User data script for instance initialization
+      - name: root_block_device_volume_size
+        type: integer
+        description: Root volume size in GiB
+        default: 20
+      - name: root_block_device_volume_type
+        type: string
+        description: Root volume type
+        default: gp3
+        validation:
+          allowed_values:
+            - gp2
+            - gp3
+            - io1
+            - io2
+            - st1
+            - sc1
+      - name: root_block_device_encrypted
+        type: boolean
+        description: Encrypt the root volume
+        default: true
+      - name: root_block_device_kms_key_id
+        type: string
+        description: KMS key ID for root volume encryption
+      - name: ebs_optimized
+        type: boolean
+        description: Enable EBS optimization
+        default: true
+      - name: monitoring
+        type: boolean
+        description: Enable detailed monitoring
+        default: true
+      - name: disable_api_termination
+        type: boolean
+        description: Enable termination protection
+        default: false
+      - name: metadata_http_tokens
+        type: string
+        description: IMDSv2 configuration
+        default: required
+        validation:
+          allowed_values:
+            - optional
+            - required
+      - name: metadata_http_endpoint
+        type: string
+        description: Enable or disable the metadata endpoint
+        default: enabled
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: instance_id
+      type: string
+      description: The ID of the instance
+      source: aws_instance.this.id
+    - name: arn
+      type: string
+      description: The ARN of the instance
+      source: aws_instance.this.arn
+    - name: private_ip
+      type: string
+      description: The private IP address
+      source: aws_instance.this.private_ip
+    - name: public_ip
+      type: string
+      description: The public IP address (if assigned)
+      source: aws_instance.this.public_ip
+    - name: private_dns
+      type: string
+      description: The private DNS hostname
+      source: aws_instance.this.private_dns
+    - name: public_dns
+      type: string
+      description: The public DNS hostname
+      source: aws_instance.this.public_dns
+  compliance:
+    encryption:
+      required: true
+      kms_supported: true
+      at_rest: true
+    public_access:
+      allowed: true
+      default: false
+      block_by_default: true
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Team
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_instance
+  feature_flags:
+    enforce_imdsv2:
+      description: Enforce IMDSv2 (require metadata HTTP tokens)
+      default: true
+      stable: true
+    enable_detailed_monitoring:
+      description: Enable detailed CloudWatch monitoring
+      default: true
+      stable: true

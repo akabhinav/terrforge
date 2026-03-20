@@ -1,0 +1,128 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_alb
+  category: networking
+  display_name: Application Load Balancer
+  description: >-
+    AWS Application Load Balancer operating at Layer 7, providing
+    advanced request routing, SSL/TLS termination, and integration
+    with AWS WAF and other services.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: Name of the ALB
+        validation:
+          pattern: "^[a-zA-Z0-9-]+$"
+          max_length: 32
+      - name: subnet_ids
+        type: list
+        description: Subnet IDs for the ALB (minimum 2 AZs)
+        validation:
+          min_items: 2
+      - name: security_group_ids
+        type: list
+        description: Security group IDs for the ALB
+    optional:
+      - name: internal
+        type: boolean
+        description: Whether the ALB is internal
+        default: false
+      - name: idle_timeout
+        type: integer
+        description: Idle timeout in seconds
+        default: 60
+        validation:
+          min: 1
+          max: 4000
+      - name: enable_deletion_protection
+        type: boolean
+        description: Enable deletion protection
+        default: true
+      - name: enable_http2
+        type: boolean
+        description: Enable HTTP/2
+        default: true
+      - name: drop_invalid_header_fields
+        type: boolean
+        description: Drop invalid HTTP header fields
+        default: true
+      - name: access_logs_enabled
+        type: boolean
+        description: Enable access logging
+        default: true
+      - name: access_logs_bucket
+        type: string
+        description: S3 bucket for access logs
+      - name: access_logs_prefix
+        type: string
+        description: Prefix for access log objects
+      - name: desync_mitigation_mode
+        type: string
+        description: HTTP desync mitigation mode
+        default: defensive
+        validation:
+          allowed_values:
+            - monitor
+            - defensive
+            - strictest
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: alb_id
+      type: string
+      description: The ID of the ALB
+      source: aws_lb.this.id
+    - name: arn
+      type: string
+      description: The ARN of the ALB
+      source: aws_lb.this.arn
+    - name: dns_name
+      type: string
+      description: The DNS name of the ALB
+      source: aws_lb.this.dns_name
+    - name: zone_id
+      type: string
+      description: The canonical hosted zone ID of the ALB
+      source: aws_lb.this.zone_id
+    - name: arn_suffix
+      type: string
+      description: The ARN suffix for CloudWatch metrics
+      source: aws_lb.this.arn_suffix
+  compliance:
+    encryption:
+      required: true
+      kms_supported: false
+      in_transit: true
+    public_access:
+      allowed: true
+      default: true
+    logging:
+      required: true
+      default_destination: s3
+      supported_destinations:
+        - s3
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Team
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_lb
+  feature_flags:
+    enable_waf_integration:
+      description: Attach AWS WAF WebACL to the ALB
+      default: false
+      stable: true
+    enable_access_logs:
+      description: Enable ALB access logging to S3
+      default: true
+      stable: true

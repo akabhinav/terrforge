@@ -1,0 +1,131 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_ecs_task_definition
+  category: compute
+  display_name: ECS Task Definition
+  description: >-
+    Amazon ECS task definition specifying container configurations including
+    image, CPU, memory, networking, logging, and IAM roles for task execution.
+spec:
+  inputs:
+    required:
+      - name: family
+        type: string
+        description: A unique name for the task definition family
+        validation:
+          pattern: "^[a-zA-Z][a-zA-Z0-9_-]*$"
+          max_length: 255
+      - name: container_definitions
+        type: string
+        description: JSON-encoded list of container definitions
+      - name: cpu
+        type: string
+        description: CPU units for the task (Fargate)
+        validation:
+          allowed_values:
+            - "256"
+            - "512"
+            - "1024"
+            - "2048"
+            - "4096"
+      - name: memory
+        type: string
+        description: Memory in MiB for the task (Fargate)
+    optional:
+      - name: network_mode
+        type: string
+        description: Docker networking mode
+        default: awsvpc
+        validation:
+          allowed_values:
+            - awsvpc
+            - bridge
+            - host
+            - none
+      - name: requires_compatibilities
+        type: list
+        description: Launch type compatibilities
+        default:
+          - FARGATE
+      - name: execution_role_arn
+        type: string
+        description: ARN of the task execution role
+      - name: task_role_arn
+        type: string
+        description: ARN of the task IAM role
+      - name: volumes
+        type: list
+        description: Volume definitions for the task
+        default: []
+      - name: ephemeral_storage_size_gib
+        type: integer
+        description: Ephemeral storage size in GiB (Fargate)
+        default: 20
+        validation:
+          min: 21
+          max: 200
+      - name: runtime_platform_os_family
+        type: string
+        description: OS family for the task
+        default: LINUX
+        validation:
+          allowed_values:
+            - LINUX
+            - WINDOWS_SERVER_2019_FULL
+            - WINDOWS_SERVER_2019_CORE
+            - WINDOWS_SERVER_2022_FULL
+            - WINDOWS_SERVER_2022_CORE
+      - name: runtime_platform_cpu_architecture
+        type: string
+        description: CPU architecture for the task
+        default: X86_64
+        validation:
+          allowed_values:
+            - X86_64
+            - ARM64
+      - name: proxy_configuration
+        type: object
+        description: App Mesh proxy configuration
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: task_definition_arn
+      type: string
+      description: The full ARN of the task definition
+      source: aws_ecs_task_definition.this.arn
+    - name: revision
+      type: integer
+      description: The revision number of the task definition
+      source: aws_ecs_task_definition.this.revision
+    - name: arn_without_revision
+      type: string
+      description: The ARN without the revision number
+      source: aws_ecs_task_definition.this.arn_without_revision
+  compliance:
+    encryption:
+      required: true
+      kms_supported: true
+      in_transit: true
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+        - firelens
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Service
+      propagate: true
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_ecs_task_definition

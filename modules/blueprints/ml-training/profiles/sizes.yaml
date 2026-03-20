@@ -1,0 +1,96 @@
+# =============================================================================
+# TerraForge Blueprint: ml-training
+# Size Profiles - Resource Sizing for Different Scale Tiers
+# =============================================================================
+# ML training profiles scale primarily by GPU/compute instance type,
+# storage volume sizes, and EFS throughput.
+# =============================================================================
+
+profiles:
+  # ---------------------------------------------------------------------------
+  # Small - Experimentation and small-scale training
+  # CPU-only instances for prototyping and small datasets
+  # Estimated monthly cost: ~$100-300
+  # ---------------------------------------------------------------------------
+  small:
+    estimated_monthly_cost_usd: 200
+    notebook:
+      instance_type: "ml.t3.medium"    # 2 vCPU, 4 GB RAM
+      volume_size: 20                  # GB
+    training:
+      instance_type: "ml.m5.large"     # 2 vCPU, 8 GB RAM
+      volume_size: 50                  # GB
+    endpoint:
+      instance_type: "ml.m5.large"
+    efs:
+      throughput_mode: "bursting"
+      provisioned_throughput: null
+    networking:
+      vpc_cidr: "10.0.0.0/16"
+      single_nat_gateway: true
+
+  # ---------------------------------------------------------------------------
+  # Medium - Moderate training with GPU support
+  # Single GPU for medium-size model training
+  # Estimated monthly cost: ~$500-1,500
+  # ---------------------------------------------------------------------------
+  medium:
+    estimated_monthly_cost_usd: 1000
+    notebook:
+      instance_type: "ml.t3.xlarge"    # 4 vCPU, 16 GB RAM
+      volume_size: 50
+    training:
+      instance_type: "ml.g4dn.xlarge"  # 1 GPU (T4), 4 vCPU, 16 GB RAM
+      volume_size: 100
+    endpoint:
+      instance_type: "ml.g4dn.xlarge"
+    efs:
+      throughput_mode: "bursting"
+      provisioned_throughput: null
+    networking:
+      vpc_cidr: "10.0.0.0/16"
+      single_nat_gateway: true
+
+  # ---------------------------------------------------------------------------
+  # Large - Production ML training with multi-GPU
+  # Multi-GPU instances for large model training
+  # Estimated monthly cost: ~$3,000-8,000
+  # ---------------------------------------------------------------------------
+  large:
+    estimated_monthly_cost_usd: 5500
+    notebook:
+      instance_type: "ml.g4dn.xlarge"  # GPU notebook for visualization
+      volume_size: 100
+    training:
+      instance_type: "ml.p3.2xlarge"   # 1 GPU (V100), 8 vCPU, 61 GB RAM
+      volume_size: 500
+    endpoint:
+      instance_type: "ml.g4dn.2xlarge"
+    efs:
+      throughput_mode: "provisioned"
+      provisioned_throughput: 256      # MiB/s
+    networking:
+      vpc_cidr: "10.0.0.0/16"
+      single_nat_gateway: false
+
+  # ---------------------------------------------------------------------------
+  # XLarge - Large-scale distributed training
+  # Multi-GPU/multi-node for large model training (LLMs, etc.)
+  # Estimated monthly cost: ~$10,000-30,000+
+  # ---------------------------------------------------------------------------
+  xlarge:
+    estimated_monthly_cost_usd: 20000
+    notebook:
+      instance_type: "ml.g5.2xlarge"   # GPU notebook
+      volume_size: 200
+    training:
+      instance_type: "ml.p3.8xlarge"   # 4 GPUs (V100), 32 vCPU, 244 GB RAM
+      volume_size: 1000
+    endpoint:
+      instance_type: "ml.g5.2xlarge"
+    efs:
+      throughput_mode: "provisioned"
+      provisioned_throughput: 1024     # MiB/s
+    networking:
+      vpc_cidr: "10.0.0.0/14"
+      single_nat_gateway: false

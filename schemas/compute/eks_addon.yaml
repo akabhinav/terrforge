@@ -1,0 +1,94 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_eks_addon
+  category: compute
+  display_name: EKS Add-on
+  description: >-
+    Amazon EKS add-on providing operational software for Kubernetes clusters
+    including networking, storage, and observability components managed by AWS.
+spec:
+  inputs:
+    required:
+      - name: cluster_name
+        type: string
+        description: Name of the EKS cluster
+      - name: addon_name
+        type: string
+        description: Name of the EKS add-on
+        validation:
+          allowed_values:
+            - vpc-cni
+            - coredns
+            - kube-proxy
+            - aws-ebs-csi-driver
+            - aws-efs-csi-driver
+            - adot
+            - aws-guardduty-agent
+            - amazon-cloudwatch-observability
+    optional:
+      - name: addon_version
+        type: string
+        description: Version of the add-on
+      - name: service_account_role_arn
+        type: string
+        description: ARN of the IAM role for the add-on service account
+      - name: resolve_conflicts_on_create
+        type: string
+        description: Conflict resolution on create
+        default: OVERWRITE
+        validation:
+          allowed_values:
+            - NONE
+            - OVERWRITE
+      - name: resolve_conflicts_on_update
+        type: string
+        description: Conflict resolution on update
+        default: OVERWRITE
+        validation:
+          allowed_values:
+            - NONE
+            - OVERWRITE
+            - PRESERVE
+      - name: configuration_values
+        type: string
+        description: JSON-encoded configuration values for the add-on
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: addon_id
+      type: string
+      description: The EKS add-on ID
+      source: aws_eks_addon.this.id
+    - name: arn
+      type: string
+      description: The ARN of the add-on
+      source: aws_eks_addon.this.arn
+    - name: created_at
+      type: string
+      description: Date and time the add-on was created
+      source: aws_eks_addon.this.created_at
+    - name: modified_at
+      type: string
+      description: Date and time the add-on was last modified
+      source: aws_eks_addon.this.modified_at
+  compliance:
+    encryption:
+      required: false
+      kms_supported: false
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: false
+    tagging:
+      required: true
+      required_tags:
+        - Environment
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_eks_addon

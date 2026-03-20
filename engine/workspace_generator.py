@@ -1,0 +1,549 @@
+"""
+TerraForge Workspace Generator.
+
+Takes resolved blueprint, context, versions, sizes, and addons and produces
+a complete Terraform workspace directory containing:
+
+  - ``main.tf``          -- module calls to blueprint with resolved values
+  - ``variables.tf``     -- input variables from context
+  - ``terraform.tfvars`` -- resolved concrete values
+  - ``backend.tf``       -- S3 backend with per-stack path
+  - ``provider.tf``      -- AWS provider with region
+
+Supports LocalStack backend override when ``LOCALSTACK_ENDPOINT`` is set
+or the ``--localstack`` flag is used.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import textwrap
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from engine.resolver import Context, EnvironmentConfig, ResolvedSizes, TerraformWorkspace
+
+logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Exceptions
+# ---------------------------------------------------------------------------
+
+class WorkspaceGenerationError(Exception):
+    """Raised when workspace generation fails."""
+
+
+# ---------------------------------------------------------------------------
+# Generator
+# ---------------------------------------------------------------------------
+
+class WorkspaceGenerator:
+    """Generates Terraform workspace directories from resolved context.
+
+    Parameters
+    ----------
+    localstack:
+        When *True*, the generated backend and provider target a
+        LocalStack endpoint.
+    localstack_endpoint:
+        The LocalStack endpoint URL.
+    state_bucket:
+        S3 bucket name for Terraform state.
+    state_region:
+        AWS region for the state bucket.
+    state_dynamodb_table:
+        DynamoDB table for state locking.
+    """
+
+    def __init__(
+        self,
+        localstack: bool = False,
+        localstack_endpoint: str = "http://localhost:4566",
+        state_bucket: str = "terraforge-state",
+        state_region: str = "us-east-1",
+        state_dynamodb_table: str = "terraforge-locks",
+    ) -> None:
+        self.localstack = localstack
+        self.localstack_endpoint = localstack_endpoint
+        self.state_bucket = state_bucket
+        self.state_region = state_region
+        self.state_dynamodb_table = state_dynamodb_table
+
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
+
+    def generate(
+        self,
+        context: "Context",
+        environment: "EnvironmentConfig",
+        sizes: Optional["ResolvedSizes"],
+        output_dir: Path,
+    ) -> "TerraformWorkspace":
+        """Generate a Terraform workspace for a single environment.
+
+        Parameters
+        ----------
+        context:
+            Full resolution context.
+        environment:
+            The environment to generate for.
+        sizes:
+            Resolved sizes for this environment.
+        output_dir:
+            Parent directory; workspace is created as a subdirectory
+            named ``<stack_name>/<environment_name>/``.
+
+        Returns
+        -------
+        TerraformWorkspace
+        """
+        from engine.resolver import TerraformWorkspace
+
+        stack_name = context.stack.metadata.name
+        env_name = environment.name
+        ws_dir = output_dir / stack_name / env_name
+
+        ws_dir.mkdir(parents=True, exist_ok=True)
+
+        files: dict[str, str] = {}
+
+        files["main.tf"] = self._render_main_tf(context, environment, sizes)
+        files["variables.tf"] = self._render_variables_tf(context, environment)
+        files["terraform.tfvars"] = self._render_tfvars(context, environment, sizes)
+        files["backend.tf"] = self._render_backend_tf(stack_name, env_name, environment.region)
+        files["provider.tf"] = self._render_provider_tf(environment.region)
+
+        for filename, content in files.items():
+            filepath = ws_dir / filename
+            filepath.write_text(content, encoding="utf-8")
+            logger.info("Wrote %s", filepath)
+
+        return TerraformWorkspace(
+            path=ws_dir,
+            environment=env_name,
+            files=files,
+        )
+
+    # ------------------------------------------------------------------
+    # Rendering methods
+    # ------------------------------------------------------------------
+
+    def _render_main_tf(
+        self,
+        context: "Context",
+        environment: "EnvironmentConfig",
+        sizes: Optional["ResolvedSizes"],
+    ) -> str:
+        """Render main.tf with module calls to the blueprint."""
+        blueprint = context.blueprint
+        stack = context.stack
+        versions = context.versions
+
+        lines = [
+            '# Auto-generated by TerraForge Resolution Engine',
+            '# Do not edit manually.',
+            '',
+            f'module "{blueprint.name}" {{',
+            f'  source = "{blueprint.module_path}"',
+            '',
+            f'  # Stack metadata',
+            f'  stack_name    = var.stack_name',
+            f'  environment   = var.environment',
+            f'  team          = var.team',
+            f'  owner         = var.owner',
+        ]
+
+        # Resolved versions.
+        for version_key, version_value in sorted(versions.versions.items()):
+            tf_var = version_key.replace("-", "_")
+            lines.append(f'  {tf_var} = var.{tf_var}')
+
+        # Resolved sizes.
+        if sizes:
+            lines.append('')
+            lines.append('  # Resolved sizes')
+            lines.append('  instance_type = var.instance_type')
+            lines.append('  cpu           = var.cpu')
+            lines.append('  memory_mb     = var.memory_mb')
+            lines.append('  storage_gb    = var.storage_gb')
+            lines.append('  iops          = var.iops')
+
+        # Compute settings.
+        compute = context.merged.spec.compute
+        if compute:
+            lines.append('')
+            lines.append('  # Compute configuration')
+            for key, value in sorted(compute.items()):
+                tf_var = key.replace("-", "_")
+                lines.append(f'  {tf_var} = var.{tf_var}')
+
+        # Database settings.
+        db = context.merged.spec.database
+        if db:
+            lines.append('')
+            lines.append('  # Database configuration')
+            for key in sorted(db.keys()):
+                tf_var = key.replace("-", "_")
+                lines.append(f'  {tf_var} = var.{tf_var}')
+
+        # Networking settings.
+        networking = context.merged.spec.networking
+        if networking:
+            lines.append('')
+            lines.append('  # Networking configuration')
+            for key in sorted(networking.keys()):
+                if isinstance(networking[key], dict):
+                    continue  # Skip nested objects; they get flattened elsewhere.
+                tf_var = key.replace("-", "_")
+                lines.append(f'  {tf_var} = var.{tf_var}')
+
+        lines.append('}')
+
+        # Addon modules.
+        for addon in context.addons:
+            lines.append('')
+            lines.append(f'module "addon_{addon.name}" {{')
+            lines.append(f'  source = "{context.blueprint.module_path}/addons/{addon.name}"')
+            lines.append('')
+            lines.append(f'  stack_name  = var.stack_name')
+            lines.append(f'  environment = var.environment')
+            for cfg_key in sorted(addon.config.keys()):
+                tf_var = f"addon_{addon.name}_{cfg_key}"
+                lines.append(f'  {cfg_key} = var.{tf_var}')
+            lines.append('}')
+
+        lines.append('')
+        return '\n'.join(lines)
+
+    def _render_variables_tf(
+        self,
+        context: "Context",
+        environment: "EnvironmentConfig",
+    ) -> str:
+        """Render variables.tf with input variable declarations."""
+        lines = [
+            '# Auto-generated by TerraForge Resolution Engine',
+            '# Do not edit manually.',
+            '',
+        ]
+
+        # Core variables.
+        core_vars = [
+            ("stack_name", "string", "Name of the TerraForge stack"),
+            ("environment", "string", "Deployment environment name"),
+            ("team", "string", "Team responsible for the stack"),
+            ("owner", "string", "Stack owner email"),
+        ]
+        for var_name, var_type, description in core_vars:
+            lines.extend([
+                f'variable "{var_name}" {{',
+                f'  type        = {var_type}',
+                f'  description = "{description}"',
+                '}',
+                '',
+            ])
+
+        # Version variables.
+        for version_key in sorted(context.versions.versions.keys()):
+            tf_var = version_key.replace("-", "_")
+            lines.extend([
+                f'variable "{tf_var}" {{',
+                f'  type        = string',
+                f'  description = "Resolved version for {version_key}"',
+                '}',
+                '',
+            ])
+
+        # Size variables.
+        size_vars = [
+            ("instance_type", "string", "EC2/compute instance type"),
+            ("cpu", "number", "Number of vCPUs"),
+            ("memory_mb", "number", "Memory in megabytes"),
+            ("storage_gb", "number", "Storage in gigabytes"),
+            ("iops", "number", "Provisioned IOPS"),
+        ]
+        for var_name, var_type, description in size_vars:
+            lines.extend([
+                f'variable "{var_name}" {{',
+                f'  type        = {var_type}',
+                f'  description = "{description}"',
+                '}',
+                '',
+            ])
+
+        # Compute variables.
+        compute = context.merged.spec.compute
+        if compute:
+            for key, value in sorted(compute.items()):
+                tf_var = key.replace("-", "_")
+                tf_type = self._infer_tf_type(value)
+                lines.extend([
+                    f'variable "{tf_var}" {{',
+                    f'  type        = {tf_type}',
+                    f'  description = "Compute: {key}"',
+                    '}',
+                    '',
+                ])
+
+        # Database variables.
+        db = context.merged.spec.database
+        if db:
+            for key, value in sorted(db.items()):
+                tf_var = key.replace("-", "_")
+                tf_type = self._infer_tf_type(value)
+                lines.extend([
+                    f'variable "{tf_var}" {{',
+                    f'  type        = {tf_type}',
+                    f'  description = "Database: {key}"',
+                    '}',
+                    '',
+                ])
+
+        # Networking variables.
+        networking = context.merged.spec.networking
+        if networking:
+            for key, value in sorted(networking.items()):
+                if isinstance(value, dict):
+                    continue
+                tf_var = key.replace("-", "_")
+                tf_type = self._infer_tf_type(value)
+                lines.extend([
+                    f'variable "{tf_var}" {{',
+                    f'  type        = {tf_type}',
+                    f'  description = "Networking: {key}"',
+                    '}',
+                    '',
+                ])
+
+        # Addon config variables.
+        for addon in context.addons:
+            for cfg_key, cfg_value in sorted(addon.config.items()):
+                tf_var = f"addon_{addon.name}_{cfg_key}"
+                tf_type = self._infer_tf_type(cfg_value)
+                lines.extend([
+                    f'variable "{tf_var}" {{',
+                    f'  type        = {tf_type}',
+                    f'  description = "Addon {addon.name}: {cfg_key}"',
+                    '}',
+                    '',
+                ])
+
+        return '\n'.join(lines)
+
+    def _render_tfvars(
+        self,
+        context: "Context",
+        environment: "EnvironmentConfig",
+        sizes: Optional["ResolvedSizes"],
+    ) -> str:
+        """Render terraform.tfvars with all resolved concrete values."""
+        lines = [
+            '# Auto-generated by TerraForge Resolution Engine',
+            '# Do not edit manually.',
+            '',
+        ]
+
+        # Core values.
+        lines.append(f'stack_name  = "{context.stack.metadata.name}"')
+        lines.append(f'environment = "{environment.name}"')
+        lines.append(f'team        = "{context.stack.metadata.team}"')
+        lines.append(f'owner       = "{context.stack.metadata.owner}"')
+        lines.append('')
+
+        # Versions.
+        for version_key, version_value in sorted(context.versions.versions.items()):
+            tf_var = version_key.replace("-", "_")
+            lines.append(f'{tf_var} = "{version_value}"')
+        if context.versions.versions:
+            lines.append('')
+
+        # Sizes.
+        if sizes:
+            lines.append(f'instance_type = "{sizes.instance_type}"')
+            lines.append(f'cpu           = {sizes.cpu}')
+            lines.append(f'memory_mb     = {sizes.memory_mb}')
+            lines.append(f'storage_gb    = {sizes.storage_gb}')
+            lines.append(f'iops          = {sizes.iops}')
+            lines.append('')
+
+        # Compute values.
+        compute = context.merged.spec.compute
+        if compute:
+            for key, value in sorted(compute.items()):
+                tf_var = key.replace("-", "_")
+                lines.append(f'{tf_var} = {self._format_tf_value(value)}')
+            lines.append('')
+
+        # Database values.
+        db = context.merged.spec.database
+        if db:
+            for key, value in sorted(db.items()):
+                tf_var = key.replace("-", "_")
+                lines.append(f'{tf_var} = {self._format_tf_value(value)}')
+            lines.append('')
+
+        # Networking values.
+        networking = context.merged.spec.networking
+        if networking:
+            for key, value in sorted(networking.items()):
+                if isinstance(value, dict):
+                    continue
+                tf_var = key.replace("-", "_")
+                lines.append(f'{tf_var} = {self._format_tf_value(value)}')
+            lines.append('')
+
+        # Addon config values.
+        for addon in context.addons:
+            for cfg_key, cfg_value in sorted(addon.config.items()):
+                tf_var = f"addon_{addon.name}_{cfg_key}"
+                lines.append(f'{tf_var} = {self._format_tf_value(cfg_value)}')
+        if context.addons:
+            lines.append('')
+
+        return '\n'.join(lines)
+
+    def _render_backend_tf(
+        self,
+        stack_name: str,
+        env_name: str,
+        region: str,
+    ) -> str:
+        """Render backend.tf with S3 backend configuration."""
+        state_key = f"stacks/{stack_name}/{env_name}/terraform.tfstate"
+
+        if self.localstack:
+            return textwrap.dedent(f"""\
+                # Auto-generated by TerraForge Resolution Engine
+                # LocalStack backend configuration
+
+                terraform {{
+                  backend "s3" {{
+                    bucket         = "{self.state_bucket}"
+                    key            = "{state_key}"
+                    region         = "{self.state_region}"
+                    dynamodb_table = "{self.state_dynamodb_table}"
+                    encrypt        = true
+
+                    # LocalStack overrides
+                    endpoints = {{
+                      s3       = "{self.localstack_endpoint}"
+                      dynamodb = "{self.localstack_endpoint}"
+                    }}
+                    skip_credentials_validation = true
+                    skip_metadata_api_check     = true
+                    skip_region_validation      = true
+                    force_path_style            = true
+                  }}
+                }}
+            """)
+
+        return textwrap.dedent(f"""\
+            # Auto-generated by TerraForge Resolution Engine
+
+            terraform {{
+              backend "s3" {{
+                bucket         = "{self.state_bucket}"
+                key            = "{state_key}"
+                region         = "{self.state_region}"
+                dynamodb_table = "{self.state_dynamodb_table}"
+                encrypt        = true
+              }}
+            }}
+        """)
+
+    def _render_provider_tf(self, region: str) -> str:
+        """Render provider.tf with AWS provider configuration."""
+        if self.localstack:
+            return textwrap.dedent(f"""\
+                # Auto-generated by TerraForge Resolution Engine
+                # LocalStack provider configuration
+
+                terraform {{
+                  required_providers {{
+                    aws = {{
+                      source  = "hashicorp/aws"
+                      version = "~> 5.0"
+                    }}
+                  }}
+                }}
+
+                provider "aws" {{
+                  region = "{region}"
+
+                  # LocalStack overrides
+                  access_key = "test"
+                  secret_key = "test"
+
+                  skip_credentials_validation = true
+                  skip_metadata_api_check     = true
+                  skip_requesting_account_id  = true
+
+                  endpoints {{
+                    s3       = "{self.localstack_endpoint}"
+                    ec2      = "{self.localstack_endpoint}"
+                    iam      = "{self.localstack_endpoint}"
+                    sts      = "{self.localstack_endpoint}"
+                    dynamodb = "{self.localstack_endpoint}"
+                    eks      = "{self.localstack_endpoint}"
+                    rds      = "{self.localstack_endpoint}"
+                    lambda   = "{self.localstack_endpoint}"
+                  }}
+                }}
+            """)
+
+        return textwrap.dedent(f"""\
+            # Auto-generated by TerraForge Resolution Engine
+
+            terraform {{
+              required_providers {{
+                aws = {{
+                  source  = "hashicorp/aws"
+                  version = "~> 5.0"
+                }}
+              }}
+            }}
+
+            provider "aws" {{
+              region = "{region}"
+            }}
+        """)
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _infer_tf_type(value: Any) -> str:
+        """Infer the Terraform variable type from a Python value."""
+        if isinstance(value, bool):
+            return "bool"
+        if isinstance(value, int):
+            return "number"
+        if isinstance(value, float):
+            return "number"
+        if isinstance(value, list):
+            return "list(any)"
+        if isinstance(value, dict):
+            return "map(any)"
+        return "string"
+
+    @staticmethod
+    def _format_tf_value(value: Any) -> str:
+        """Format a Python value as a Terraform .tfvars literal."""
+        if isinstance(value, bool):
+            return "true" if value else "false"
+        if isinstance(value, int):
+            return str(value)
+        if isinstance(value, float):
+            return str(value)
+        if isinstance(value, str):
+            return f'"{value}"'
+        if isinstance(value, (list, dict)):
+            return json.dumps(value)
+        return f'"{value}"'

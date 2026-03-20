@@ -1,0 +1,70 @@
+# =============================================================================
+# TerraForge Team Defaults
+# =============================================================================
+# Shared defaults applied to all stacks within a team/organization.
+# Individual stack files override these values where specified.
+# Place this file at the root of your team's TerraForge configuration.
+# =============================================================================
+
+# Organization context - applied to all stacks
+context:
+  namespace: acme
+  region: us-east-1
+  tags:
+    team: platform-engineering
+    cost-center: "CC-1234"
+    managed-by: terrforge
+
+# Default channel for version resolution
+channel: stable
+
+# Default size profile (teams can override per-stack)
+size: small
+
+# Default addons enabled for all stacks
+addons:
+  - monitoring
+  - alerting
+
+# Feature flags applied across all blueprints
+feature_flags:
+  enable_container_insights: true
+  enable_performance_insights: true
+
+# Environment-specific overrides
+environments:
+  dev:
+    size: small
+    feature_flags:
+      enable_execute_command: true  # Allow ECS Exec in dev
+    addons:
+      - monitoring  # Lighter addon set for dev
+
+  staging:
+    size: medium
+    addons:
+      - monitoring
+      - alerting
+
+  prod:
+    size: large
+    addons:
+      - monitoring
+      - alerting
+      - secrets
+      - backup
+    feature_flags:
+      enable_waf: true
+
+# Approved blueprints (restrict which blueprints teams can use)
+allowed_blueprints:
+  - three-tier-web
+  - event-driven
+  - static-site
+  - data-pipeline
+  - ml-training
+
+# Cost guardrails
+cost_limits:
+  max_monthly_estimate_usd: 10000
+  require_approval_above_usd: 5000

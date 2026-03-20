@@ -1,0 +1,76 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_iam_policy
+  category: security
+  display_name: IAM Policy
+  description: >-
+    AWS IAM managed policy document defining permissions for AWS service
+    access with support for JSON policy language, versioning, and
+    attachment to roles, users, and groups.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: The name of the IAM policy
+        validation:
+          pattern: "^[a-zA-Z][a-zA-Z0-9_+=,.@-]{0,127}$"
+          max_length: 128
+      - name: policy
+        type: string
+        description: JSON-encoded IAM policy document
+    optional:
+      - name: description
+        type: string
+        description: Description of the policy
+        validation:
+          max_length: 1000
+      - name: path
+        type: string
+        description: Path prefix for the policy
+        default: /
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: policy_id
+      type: string
+      description: The policy ID
+      source: aws_iam_policy.this.policy_id
+    - name: arn
+      type: string
+      description: The ARN of the policy
+      source: aws_iam_policy.this.arn
+    - name: name
+      type: string
+      description: The name of the policy
+      source: aws_iam_policy.this.name
+    - name: path
+      type: string
+      description: The path of the policy
+      source: aws_iam_policy.this.path
+  compliance:
+    encryption:
+      required: false
+      kms_supported: false
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: true
+      default_destination: cloudtrail
+      supported_destinations:
+        - cloudtrail
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - ManagedBy
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_iam_policy

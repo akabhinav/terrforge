@@ -1,0 +1,116 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_cloudwatch_log_group
+  category: management
+  display_name: CloudWatch Log Group
+  description: >-
+    Amazon CloudWatch Logs log group for collecting, monitoring, and
+    storing log data from AWS resources and applications with configurable
+    retention and encryption.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: The name of the CloudWatch log group
+        validation:
+          pattern: "^[a-zA-Z0-9/_.-]+$"
+          min_length: 1
+          max_length: 512
+        immutable: true
+    optional:
+      - name: retention_in_days
+        type: integer
+        description: Number of days to retain log events
+        default: 90
+        validation:
+          allowed_values:
+            - 0
+            - 1
+            - 3
+            - 5
+            - 7
+            - 14
+            - 30
+            - 60
+            - 90
+            - 120
+            - 150
+            - 180
+            - 365
+            - 400
+            - 545
+            - 731
+            - 1096
+            - 1827
+            - 2192
+            - 2557
+            - 2922
+            - 3288
+            - 3653
+      - name: kms_key_id
+        type: string
+        description: ARN of the KMS key for encrypting log data
+      - name: skip_destroy
+        type: boolean
+        description: Skip destruction of the log group on delete
+        default: false
+      - name: log_group_class
+        type: string
+        description: Log group class for storage optimization
+        default: STANDARD
+        validation:
+          allowed_values:
+            - STANDARD
+            - INFREQUENT_ACCESS
+      - name: tags
+        type: map
+        description: Additional tags to apply to the log group
+        default: {}
+  outputs:
+    - name: log_group_name
+      type: string
+      description: The name of the log group
+      source: aws_cloudwatch_log_group.this.name
+    - name: arn
+      type: string
+      description: The ARN of the log group
+      source: aws_cloudwatch_log_group.this.arn
+    - name: retention_in_days
+      type: integer
+      description: The retention period in days
+      source: aws_cloudwatch_log_group.this.retention_in_days
+  compliance:
+    encryption:
+      required: true
+      default_algorithm: "aws:kms"
+      kms_supported: true
+      at_rest: true
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: false
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_cloudwatch_log_group
+  version_policy:
+    min_terraform_version: "1.5.0"
+    changelog: https://terraforge.io/changelog/aws_cloudwatch_log_group
+  feature_flags:
+    enforce_encryption:
+      description: Require KMS encryption for all log groups
+      default: true
+      stable: true
+    enforce_retention_policy:
+      description: Enforce a maximum retention period
+      default: true
+      stable: true

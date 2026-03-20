@@ -1,0 +1,152 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_cloudfront_distribution
+  category: networking
+  display_name: CloudFront Distribution
+  description: >-
+    Amazon CloudFront content delivery network distribution for low-latency
+    delivery of web content, APIs, and media with edge caching, SSL/TLS
+    support, and origin failover.
+spec:
+  inputs:
+    required:
+      - name: origin_domain_name
+        type: string
+        description: The domain name of the origin (S3 bucket or custom origin)
+      - name: origin_id
+        type: string
+        description: Unique identifier for the origin
+      - name: default_cache_behavior
+        type: object
+        description: Default cache behavior configuration
+    optional:
+      - name: enabled
+        type: boolean
+        description: Whether the distribution is enabled
+        default: true
+      - name: is_ipv6_enabled
+        type: boolean
+        description: Whether IPv6 is enabled
+        default: true
+      - name: comment
+        type: string
+        description: Comment for the distribution
+      - name: default_root_object
+        type: string
+        description: Default root object (e.g., index.html)
+        default: index.html
+      - name: price_class
+        type: string
+        description: Price class for the distribution
+        default: PriceClass_100
+        validation:
+          allowed_values:
+            - PriceClass_All
+            - PriceClass_200
+            - PriceClass_100
+      - name: aliases
+        type: list
+        description: CNAMEs (alternate domain names) for the distribution
+        default: []
+      - name: acm_certificate_arn
+        type: string
+        description: ARN of the ACM certificate for custom domain
+      - name: minimum_protocol_version
+        type: string
+        description: Minimum TLS protocol version
+        default: TLSv1.2_2021
+      - name: web_acl_id
+        type: string
+        description: AWS WAF WebACL ARN to associate
+      - name: geo_restriction_type
+        type: string
+        description: Geo-restriction type
+        default: none
+        validation:
+          allowed_values:
+            - none
+            - whitelist
+            - blacklist
+      - name: geo_restriction_locations
+        type: list
+        description: List of ISO 3166-1 country codes for geo-restriction
+        default: []
+      - name: logging_bucket
+        type: string
+        description: S3 bucket for access logs
+      - name: logging_prefix
+        type: string
+        description: Prefix for log objects
+      - name: custom_error_responses
+        type: list
+        description: Custom error response configurations
+        default: []
+      - name: ordered_cache_behaviors
+        type: list
+        description: Ordered list of cache behaviors (path patterns)
+        default: []
+      - name: origin_access_control_id
+        type: string
+        description: CloudFront origin access control ID for S3 origins
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: distribution_id
+      type: string
+      description: The ID of the CloudFront distribution
+      source: aws_cloudfront_distribution.this.id
+    - name: arn
+      type: string
+      description: The ARN of the distribution
+      source: aws_cloudfront_distribution.this.arn
+    - name: domain_name
+      type: string
+      description: The domain name of the distribution
+      source: aws_cloudfront_distribution.this.domain_name
+    - name: hosted_zone_id
+      type: string
+      description: The CloudFront Route 53 zone ID
+      source: aws_cloudfront_distribution.this.hosted_zone_id
+    - name: status
+      type: string
+      description: Current status of the distribution
+      source: aws_cloudfront_distribution.this.status
+    - name: etag
+      type: string
+      description: Current version of the distribution
+      source: aws_cloudfront_distribution.this.etag
+  compliance:
+    encryption:
+      required: true
+      kms_supported: false
+      in_transit: true
+    public_access:
+      allowed: true
+      default: true
+    logging:
+      required: true
+      default_destination: s3
+      supported_destinations:
+        - s3
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_cloudfront_distribution
+  feature_flags:
+    enable_origin_shield:
+      description: Enable CloudFront Origin Shield for additional caching layer
+      default: false
+      stable: true
+    enforce_tls12:
+      description: Enforce minimum TLS 1.2 for viewer connections
+      default: true
+      stable: true

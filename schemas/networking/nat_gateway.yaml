@@ -1,0 +1,67 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_nat_gateway
+  category: networking
+  display_name: NAT Gateway
+  description: >-
+    AWS NAT Gateway enabling instances in private subnets to connect to
+    the internet or other AWS services while preventing inbound connections.
+spec:
+  inputs:
+    required:
+      - name: subnet_id
+        type: string
+        description: The subnet ID in which to place the NAT gateway (must be public)
+      - name: allocation_id
+        type: string
+        description: The Elastic IP allocation ID for the NAT gateway
+    optional:
+      - name: connectivity_type
+        type: string
+        description: Connectivity type (public or private)
+        default: public
+        validation:
+          allowed_values:
+            - public
+            - private
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: nat_gateway_id
+      type: string
+      description: The ID of the NAT gateway
+      source: aws_nat_gateway.this.id
+    - name: public_ip
+      type: string
+      description: The public IP address of the NAT gateway
+      source: aws_nat_gateway.this.public_ip
+    - name: private_ip
+      type: string
+      description: The private IP address of the NAT gateway
+      source: aws_nat_gateway.this.private_ip
+    - name: network_interface_id
+      type: string
+      description: The ENI ID of the NAT gateway
+      source: aws_nat_gateway.this.network_interface_id
+  compliance:
+    encryption:
+      required: false
+      kms_supported: false
+    public_access:
+      allowed: true
+      default: true
+    logging:
+      required: false
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_nat_gateway

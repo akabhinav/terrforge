@@ -1,0 +1,88 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_ecs_cluster
+  category: compute
+  display_name: ECS Cluster
+  description: >-
+    Amazon ECS cluster providing a logical grouping of tasks and services
+    with support for Fargate serverless, EC2, and external capacity providers.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: Name of the ECS cluster
+        validation:
+          pattern: "^[a-zA-Z][a-zA-Z0-9-_]*$"
+          max_length: 255
+    optional:
+      - name: capacity_providers
+        type: list
+        description: List of capacity providers (FARGATE, FARGATE_SPOT, or ASG names)
+        default:
+          - FARGATE
+          - FARGATE_SPOT
+      - name: default_capacity_provider_strategy
+        type: list
+        description: Default capacity provider strategy
+        default: []
+      - name: container_insights_enabled
+        type: boolean
+        description: Enable CloudWatch Container Insights
+        default: true
+      - name: execute_command_logging
+        type: string
+        description: Log setting for ECS Exec
+        default: OVERRIDE
+        validation:
+          allowed_values:
+            - NONE
+            - DEFAULT
+            - OVERRIDE
+      - name: execute_command_log_group_name
+        type: string
+        description: CloudWatch log group for ECS Exec logs
+      - name: service_connect_defaults_namespace
+        type: string
+        description: Default Service Connect namespace ARN
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: cluster_id
+      type: string
+      description: The ID of the ECS cluster
+      source: aws_ecs_cluster.this.id
+    - name: arn
+      type: string
+      description: The ARN of the ECS cluster
+      source: aws_ecs_cluster.this.arn
+    - name: name
+      type: string
+      description: The name of the ECS cluster
+      source: aws_ecs_cluster.this.name
+  compliance:
+    encryption:
+      required: false
+      kms_supported: false
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Team
+      propagate: true
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_ecs_cluster

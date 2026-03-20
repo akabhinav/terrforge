@@ -1,0 +1,97 @@
+# =============================================================================
+# TerraForge Blueprint: three-tier-web
+# Size Profiles - Resource Sizing for Different Scale Tiers
+# =============================================================================
+# These profiles define resource sizes for each tier of the three-tier web
+# application. The TerraForge size resolver uses these to populate
+# resolved_sizes based on the selected profile.
+# =============================================================================
+
+profiles:
+  # ---------------------------------------------------------------------------
+  # Small - Development and low-traffic applications
+  # Estimated monthly cost: ~$150-250
+  # ---------------------------------------------------------------------------
+  small:
+    estimated_monthly_cost_usd: 200
+    compute:
+      cpu: 256           # 0.25 vCPU
+      memory: 512        # 512 MB
+      desired_count: 1
+      min_capacity: 1
+      max_capacity: 2
+    database:
+      instance_class: "db.t4g.medium"
+      instance_count: 1  # Single instance (no reader)
+      backup_retention_days: 7
+    networking:
+      vpc_cidr: "10.0.0.0/16"
+      single_nat_gateway: true  # Cost savings: single NAT
+    cdn:
+      price_class: "PriceClass_100"  # North America + Europe only
+
+  # ---------------------------------------------------------------------------
+  # Medium - Staging and moderate-traffic applications
+  # Estimated monthly cost: ~$500-800
+  # ---------------------------------------------------------------------------
+  medium:
+    estimated_monthly_cost_usd: 650
+    compute:
+      cpu: 512           # 0.5 vCPU
+      memory: 1024       # 1 GB
+      desired_count: 2
+      min_capacity: 2
+      max_capacity: 6
+    database:
+      instance_class: "db.r6g.large"
+      instance_count: 2  # Writer + 1 reader
+      backup_retention_days: 14
+    networking:
+      vpc_cidr: "10.0.0.0/16"
+      single_nat_gateway: true
+    cdn:
+      price_class: "PriceClass_200"  # + Asia, Africa, Middle East
+
+  # ---------------------------------------------------------------------------
+  # Large - Production workloads with high availability
+  # Estimated monthly cost: ~$1,500-2,500
+  # ---------------------------------------------------------------------------
+  large:
+    estimated_monthly_cost_usd: 2000
+    compute:
+      cpu: 1024          # 1 vCPU
+      memory: 2048       # 2 GB
+      desired_count: 3
+      min_capacity: 3
+      max_capacity: 12
+    database:
+      instance_class: "db.r6g.xlarge"
+      instance_count: 3  # Writer + 2 readers
+      backup_retention_days: 30
+    networking:
+      vpc_cidr: "10.0.0.0/16"
+      single_nat_gateway: false  # HA: NAT per AZ
+    cdn:
+      price_class: "PriceClass_All"  # All edge locations
+
+  # ---------------------------------------------------------------------------
+  # XLarge - High-scale production with maximum performance
+  # Estimated monthly cost: ~$4,000-6,000
+  # ---------------------------------------------------------------------------
+  xlarge:
+    estimated_monthly_cost_usd: 5000
+    compute:
+      cpu: 4096          # 4 vCPU
+      memory: 8192       # 8 GB
+      desired_count: 6
+      min_capacity: 4
+      max_capacity: 24
+    database:
+      instance_class: "db.r6g.2xlarge"
+      instance_count: 4  # Writer + 3 readers
+      backup_retention_days: 35
+    networking:
+      vpc_cidr: "10.0.0.0/14"  # Larger CIDR for more subnets
+      single_nat_gateway: false
+    cdn:
+      price_class: "PriceClass_All"

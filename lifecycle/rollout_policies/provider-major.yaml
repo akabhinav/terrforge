@@ -1,0 +1,380 @@
+apiVersion: terraforge/v1
+kind: RolloutPolicy
+metadata:
+  name: provider-major
+  description: "Rollout policy for Terraform provider major version upgrades (e.g., AWS provider 5.x -> 6.x)"
+  category: provider-upgrade
+  severity: high
+  maintainers:
+    - team: platform-infrastructure
+      slack: "#platform-terraform"
+  last_updated: "2026-03-15"
+
+policy:
+  trigger:
+    type: provider-release
+    description: "Triggered when a Terraform provider major version is validated and ready for adoption"
+    auto_initiate: false
+    lead_time_days: 30
+    hard_deadline: false
+    deadline_behavior: "warn"
+    prerequisites:
+      - name: provider-changelog-review
+        description: "Platform team has reviewed provider changelog and identified breaking changes"
+        type: manual
+      - name: module-compatibility
+        description: "All internal Terraform modules tested against new provider version"
+        type: automated
+        command: "terraforge lifecycle check provider-module-compat --provider ${PROVIDER} --version ${VERSION}"
+      - name: state-migration-plan
+        description: "State migration plan documented for resources with schema changes"
+        type: manual
+
+  approval:
+    initial_approval:
+      required: true
+      approvers:
+        - platform-terraform-leads
+        - platform-infrastructure-leads
+      timeout_hours: 168
+      escalation:
+        - after_hours: 168
+          notify: engineering-directors
+
+  waves:
+    - name: sandbox-validation
+      description: "Dedicated sandbox environment for provider upgrade validation"
+      order: 1
+      target_selector:
+        labels:
+          purpose: provider-testing
+        environments:
+          - sandbox
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "weekdays 09:00-17:00 UTC"
+      success_criteria:
+        min_duration: 168h
+        validation:
+          - terraform_plan_clean: true
+            description: "terraform plan produces no unexpected changes"
+          - terraform_apply_success: true
+            description: "terraform apply completes without errors"
+          - state_consistency: true
+            description: "State file is consistent after apply; no orphaned resources"
+          - drift_detection: true
+            description: "No infrastructure drift after 7-day soak period"
+        rollback_on_breach: true
+      gates:
+        - name: plan-diff-review
+          type: manual
+          description: "Review terraform plan output for unexpected resource changes"
+          approvers:
+            - platform-terraform-leads
+          blocking: true
+        - name: state-migration-test
+          type: automated
+          command: "terraforge lifecycle test state-migration --wave sandbox-validation --provider ${PROVIDER}"
+          blocking: true
+
+    - name: dev-environments
+      description: "All development environment workspaces"
+      order: 2
+      target_selector:
+        environments:
+          - development
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "weekdays 09:00-17:00 UTC"
+      success_criteria:
+        min_duration: 72h
+        validation:
+          - terraform_plan_clean: true
+          - terraform_apply_success: true
+          - state_consistency: true
+        rollback_on_breach: true
+      gates:
+        - name: dev-plan-audit
+          type: automated
+          command: "terraforge lifecycle audit plans --wave dev-environments --provider ${PROVIDER}"
+          blocking: true
+        - name: dev-apply-verification
+          type: automated
+          command: "terraforge lifecycle verify applies --wave dev-environments"
+          blocking: true
+
+    - name: staging-canary
+      description: "Staging environments for platform-owned services"
+      order: 3
+      target_selector:
+        labels:
+          team: platform
+        environments:
+          - staging
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "weekdays 09:00-17:00 UTC"
+      success_criteria:
+        min_duration: 120h
+        validation:
+          - terraform_plan_clean: true
+          - terraform_apply_success: true
+          - state_consistency: true
+          - drift_detection: true
+        rollback_on_breach: true
+      gates:
+        - name: staging-plan-review
+          type: manual
+          description: "Review plan output for staging infrastructure changes"
+          approvers:
+            - platform-terraform-leads
+          blocking: true
+        - name: staging-integration
+          type: automated
+          command: "terraforge lifecycle test integration --wave staging-canary"
+          blocking: true
+
+    - name: all-staging
+      description: "All remaining staging environments"
+      order: 4
+      target_selector:
+        environments:
+          - staging
+        exclude_labels:
+          team: platform
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "weekdays 06:00-18:00 UTC"
+      success_criteria:
+        min_duration: 168h
+        validation:
+          - terraform_plan_clean: true
+          - terraform_apply_success: true
+          - state_consistency: true
+          - drift_detection: true
+        rollback_on_breach: true
+      gates:
+        - name: staging-full-audit
+          type: automated
+          command: "terraforge lifecycle audit plans --wave all-staging --provider ${PROVIDER} --strict"
+          blocking: true
+        - name: staging-signoff
+          type: manual
+          approvers:
+            - platform-terraform-leads
+            - platform-infrastructure-leads
+          timeout_hours: 72
+          blocking: true
+
+    - name: prod-canary
+      description: "Production canary workspaces for low-criticality services"
+      order: 5
+      target_selector:
+        labels:
+          criticality: low
+        environments:
+          - production
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "tuesday-thursday 10:00-14:00 UTC"
+        blackout_dates:
+          - "2026-11-26/2026-11-30"
+          - "2026-12-23/2027-01-02"
+      success_criteria:
+        min_duration: 168h
+        validation:
+          - terraform_plan_clean: true
+          - terraform_apply_success: true
+          - state_consistency: true
+          - drift_detection: true
+          - no_resource_replacement: true
+            description: "No unexpected resource replacements (destroy+create)"
+        rollback_on_breach: true
+      gates:
+        - name: prod-plan-review
+          type: manual
+          description: "Senior engineer reviews all production plan outputs"
+          approvers:
+            - platform-terraform-leads
+            - oncall-sre
+          blocking: true
+        - name: prod-apply-monitor
+          type: automated
+          command: "terraforge lifecycle monitor applies --wave prod-canary --duration 168h"
+          blocking: true
+
+    - name: prod-batch
+      description: "Production batch rollout for standard services"
+      order: 6
+      target_selector:
+        environments:
+          - production
+        exclude_labels:
+          criticality: low
+          criticality: critical
+      percentage_schedule:
+        - percentage: 20
+          hold_duration: 72h
+          gate:
+            name: batch-20-validation
+            type: automated
+            command: "terraforge lifecycle validate --wave prod-batch --batch 20"
+        - percentage: 50
+          hold_duration: 72h
+          gate:
+            name: batch-50-validation
+            type: automated
+            command: "terraforge lifecycle validate --wave prod-batch --batch 50"
+            additional_gate:
+              name: batch-50-approval
+              type: manual
+              approvers:
+                - platform-infrastructure-leads
+              blocking: true
+        - percentage: 100
+          hold_duration: 0h
+      schedule:
+        window: "tuesday-thursday 10:00-14:00 UTC"
+        blackout_dates:
+          - "2026-11-26/2026-11-30"
+          - "2026-12-23/2027-01-02"
+      success_criteria:
+        validation:
+          - terraform_plan_clean: true
+          - terraform_apply_success: true
+          - state_consistency: true
+        rollback_on_breach: true
+
+    - name: prod-critical
+      description: "Production critical-tier services; requires full approval chain"
+      order: 7
+      target_selector:
+        labels:
+          criticality: critical
+        environments:
+          - production
+      percentage: 100
+      schedule:
+        start_delay: 0h
+        window: "tuesday-wednesday 10:00-13:00 UTC"
+        blackout_dates:
+          - "2026-11-26/2026-11-30"
+          - "2026-12-23/2027-01-02"
+      success_criteria:
+        min_duration: 336h
+        validation:
+          - terraform_plan_clean: true
+          - terraform_apply_success: true
+          - state_consistency: true
+          - drift_detection: true
+          - no_resource_replacement: true
+        rollback_on_breach: true
+      gates:
+        - name: critical-plan-review
+          type: manual
+          description: "Detailed review of all plan outputs for critical production workspaces"
+          approvers:
+            - platform-terraform-leads
+            - service-owner
+            - engineering-directors
+          blocking: true
+        - name: runbook-verified
+          type: manual
+          description: "Rollback runbook tested in staging and ready for execution"
+          approvers:
+            - oncall-sre
+          blocking: true
+        - name: war-room-ready
+          type: manual
+          description: "War room bridge scheduled; SRE and service owners on standby"
+          approvers:
+            - oncall-sre
+            - service-owner
+          blocking: true
+        - name: post-apply-validation
+          type: automated
+          command: "terraforge lifecycle validate --wave prod-critical --strict --duration 336h"
+          blocking: true
+
+  rollback:
+    auto_rollback:
+      enabled: true
+      triggers:
+        - type: terraform_apply_failure
+          description: "Auto-rollback if terraform apply fails with errors"
+        - type: state_inconsistency
+          description: "Auto-rollback if state drift detected within 1 hour of apply"
+          window: 60m
+        - type: resource_replacement
+          description: "Auto-rollback if unexpected resource replacements detected in plan"
+          allowlist:
+            - "aws_lambda_function"  # Lambda replacements are safe
+            - "aws_cloudwatch_log_group"  # Log group replacements are acceptable
+    manual_rollback:
+      enabled: true
+      authorized_roles:
+        - platform-terraform-leads
+        - oncall-sre
+      cooldown_after_rollback: 72h
+      max_rollback_attempts: 2
+    rollback_strategy:
+      type: "provider-version-pin"
+      description: "Revert provider version constraint in terraform block and re-run init + apply"
+      steps:
+        - "Pin provider to previous major version in required_providers block"
+        - "Run terraform init -upgrade to downgrade provider"
+        - "Run terraform plan to verify no unexpected changes"
+        - "Run terraform apply if plan is clean"
+        - "Validate state consistency"
+      preserve_state: true
+      state_backup_required: true
+
+  notifications:
+    channels:
+      slack:
+        - channel: "#platform-terraform"
+          events: [wave_started, wave_completed, gate_pending, rollback_triggered, policy_completed]
+        - channel: "#platform-lifecycle"
+          events: [policy_started, policy_completed, rollback_triggered]
+        - channel: "#engineering-announcements"
+          events: [policy_started, policy_completed]
+      email:
+        - recipients: ["platform-infra@company.com"]
+          events: [wave_started, wave_completed, policy_completed, rollback_triggered]
+        - recipients: ["engineering-all@company.com"]
+          events: [policy_started, policy_completed]
+      pagerduty:
+        - service: platform-terraform
+          severity: warning
+          events: [rollback_triggered]
+        - service: platform-terraform
+          severity: critical
+          events: [auto_rollback_failed, terraform_apply_failure]
+      jira:
+        - project: PLATFORM
+          issue_type: Epic
+          events: [policy_started]
+          auto_create: true
+          fields:
+            labels: ["lifecycle", "provider-major-upgrade", "terraform"]
+            priority: High
+
+    templates:
+      wave_started: |
+        :terraform: *Provider Major Upgrade - Wave Started*
+        Provider: {{provider.name}} {{source_version}} -> {{target_version}}
+        Wave: {{wave.name}}
+        Workspaces: {{wave.target_count}}
+        Window: {{wave.schedule.window}}
+      rollback_triggered: |
+        :warning: *PROVIDER ROLLBACK TRIGGERED*
+        Provider: {{provider.name}}
+        Wave: {{wave.name}}
+        Trigger: {{rollback.trigger.type}}
+        Action: Reverting provider to {{source_version}}
+        Runbook: {{rollback.runbook_url}}

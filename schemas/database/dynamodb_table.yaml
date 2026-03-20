@@ -1,0 +1,153 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_dynamodb_table
+  category: database
+  display_name: DynamoDB Table
+  description: >-
+    Amazon DynamoDB fully managed NoSQL database table with single-digit
+    millisecond performance, automatic scaling, global tables, and
+    on-demand or provisioned capacity modes.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: The name of the DynamoDB table
+        validation:
+          pattern: "^[a-zA-Z0-9._-]+$"
+          min_length: 3
+          max_length: 255
+        immutable: true
+      - name: hash_key
+        type: string
+        description: The partition key attribute name
+        immutable: true
+      - name: attributes
+        type: list
+        description: List of attribute definitions (name and type)
+    optional:
+      - name: range_key
+        type: string
+        description: The sort key attribute name
+        immutable: true
+      - name: billing_mode
+        type: string
+        description: Billing mode for the table
+        default: PAY_PER_REQUEST
+        validation:
+          allowed_values:
+            - PROVISIONED
+            - PAY_PER_REQUEST
+      - name: read_capacity
+        type: integer
+        description: Read capacity units (required for PROVISIONED mode)
+      - name: write_capacity
+        type: integer
+        description: Write capacity units (required for PROVISIONED mode)
+      - name: global_secondary_indexes
+        type: list
+        description: Global secondary index definitions
+        default: []
+      - name: local_secondary_indexes
+        type: list
+        description: Local secondary index definitions
+        default: []
+      - name: ttl_attribute_name
+        type: string
+        description: Attribute name for TTL
+      - name: ttl_enabled
+        type: boolean
+        description: Enable TTL
+        default: false
+      - name: stream_enabled
+        type: boolean
+        description: Enable DynamoDB Streams
+        default: false
+      - name: stream_view_type
+        type: string
+        description: Stream view type
+        validation:
+          allowed_values:
+            - KEYS_ONLY
+            - NEW_IMAGE
+            - OLD_IMAGE
+            - NEW_AND_OLD_IMAGES
+      - name: server_side_encryption_enabled
+        type: boolean
+        description: Enable server-side encryption
+        default: true
+      - name: server_side_encryption_kms_key_arn
+        type: string
+        description: KMS key ARN for encryption
+      - name: point_in_time_recovery_enabled
+        type: boolean
+        description: Enable point-in-time recovery
+        default: true
+      - name: deletion_protection_enabled
+        type: boolean
+        description: Enable deletion protection
+        default: true
+      - name: table_class
+        type: string
+        description: Storage class of the table
+        default: STANDARD
+        validation:
+          allowed_values:
+            - STANDARD
+            - STANDARD_INFREQUENT_ACCESS
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: table_id
+      type: string
+      description: The name of the DynamoDB table
+      source: aws_dynamodb_table.this.id
+    - name: arn
+      type: string
+      description: The ARN of the table
+      source: aws_dynamodb_table.this.arn
+    - name: stream_arn
+      type: string
+      description: The ARN of the DynamoDB stream
+      source: aws_dynamodb_table.this.stream_arn
+    - name: stream_label
+      type: string
+      description: The timestamp of the stream
+      source: aws_dynamodb_table.this.stream_label
+  compliance:
+    encryption:
+      required: true
+      default_algorithm: "aws:kms"
+      kms_supported: true
+      at_rest: true
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - DataClassification
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_dynamodb_table
+  feature_flags:
+    enable_point_in_time_recovery:
+      description: Enable continuous backups with point-in-time recovery
+      default: true
+      stable: true
+    enable_contributor_insights:
+      description: Enable CloudWatch Contributor Insights
+      default: false
+      stable: true

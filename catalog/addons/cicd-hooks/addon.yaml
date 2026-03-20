@@ -1,0 +1,184 @@
+# TerraForge CI/CD Hooks Addon
+# CodeDeploy integration, deployment notifications, and rollback triggers
+
+apiVersion: terrforge/v1
+kind: Addon
+metadata:
+  name: cicd-hooks
+  version: "1.0.0"
+  description: >
+    CI/CD integration hooks for deployment automation. Provisions AWS CodeDeploy
+    applications and deployment groups, SNS notifications for deployment events,
+    and automatic rollback triggers based on CloudWatch alarms.
+
+compatibility:
+  blueprints:
+    - three-tier-web
+    - event-driven
+    - static-site
+    - data-pipeline
+
+requires:
+  inputs:
+    project:
+      type: string
+      description: Project name for resource naming
+      required: true
+    environment:
+      type: string
+      description: Deployment environment name
+      required: true
+    compute_platform:
+      type: string
+      description: "CodeDeploy compute platform: ECS, Lambda, or Server"
+      required: true
+      allowed_values:
+        - ECS
+        - Lambda
+        - Server
+    ecs_cluster_name:
+      type: string
+      description: ECS cluster name (required when compute_platform is ECS)
+      required: false
+    ecs_service_name:
+      type: string
+      description: ECS service name (required when compute_platform is ECS)
+      required: false
+    lambda_function_names:
+      type: list(string)
+      description: Lambda function names (required when compute_platform is Lambda)
+      required: false
+      default: []
+    target_group_arns:
+      type: list(string)
+      description: ALB target group ARNs for blue/green deployments
+      required: false
+      default: []
+    alarm_arns:
+      type: list(string)
+      description: CloudWatch alarm ARNs that trigger automatic rollback
+      required: false
+      default: []
+    notification_emails:
+      type: list(string)
+      description: Email addresses for deployment event notifications
+      required: false
+      default: []
+    deployment_style:
+      type: string
+      description: "Deployment strategy: blue-green, canary, linear, all-at-once"
+      default: blue-green
+    canary_percentage:
+      type: number
+      description: Percentage of traffic shifted in canary deployments
+      default: 10
+    canary_interval_minutes:
+      type: number
+      description: Minutes to wait before shifting remaining traffic in canary deployments
+      default: 10
+
+provides:
+  outputs:
+    codedeploy_app_name:
+      type: string
+      description: Name of the CodeDeploy application
+    deployment_group_name:
+      type: string
+      description: Name of the CodeDeploy deployment group
+    deployment_notification_topic_arn:
+      type: string
+      description: ARN of the SNS topic for deployment notifications
+    codedeploy_role_arn:
+      type: string
+      description: ARN of the IAM role used by CodeDeploy
+
+resources:
+  codedeploy_app:
+    type: aws_codedeploy_app
+    description: CodeDeploy application for managing deployments
+    config:
+      name: "${var.project}-${var.environment}"
+      compute_platform: "${var.compute_platform}"
+
+  deployment_group:
+    type: aws_codedeploy_deployment_group
+    description: Deployment group with rollback and notification configuration
+    config:
+      app_name: codedeploy_app.name
+      deployment_group_name: "${var.project}-${var.environment}-dg"
+      service_role_arn: codedeploy_role.arn
+
+      deployment_style:
+        deployment_option: WITH_TRAFFIC_CONTROL
+        deployment_type: BLUE_GREEN
+
+      blue_green_deployment_config:
+        deployment_ready_option:
+          action_on_timeout: CONTINUE_DEPLOYMENT
+        terminate_blue_instances_on_deployment_success:
+          action: TERMINATE
+          termination_wait_time_in_minutes: 5
+
+      deployment_config_name: >
+        ${var.deployment_style == "canary"
+          ? "CodeDeployDefault.ECSCanary${var.canary_percentage}Percent${var.canary_interval_minutes}Minutes"
+          : var.deployment_style == "linear"
+            ? "CodeDeployDefault.ECSLinear10PercentEvery3Minutes"
+            : "CodeDeployDefault.ECSAllAtOnce"}
+
+      ecs_service:
+        condition: var.compute_platform == "ECS"
+        cluster_name: "${var.ecs_cluster_name}"
+        service_name: "${var.ecs_service_name}"
+
+      auto_rollback_configuration:
+        enabled: true
+        events:
+          - DEPLOYMENT_FAILURE
+          - DEPLOYMENT_STOP_ON_ALARM
+
+      alarm_configuration:
+        enabled: true
+        alarms: "${var.alarm_arns}"
+
+      trigger_configuration:
+        - trigger_name: deployment-events
+          trigger_target_arn: deployment_notification_topic.arn
+          trigger_events:
+            - DeploymentStart
+            - DeploymentSuccess
+            - DeploymentFailure
+            - DeploymentRollback
+
+  deployment_notification_topic:
+    type: aws_sns_topic
+    description: SNS topic for deployment lifecycle event notifications
+    config:
+      name: "${var.project}-${var.environment}-deploy-notifications"
+    subscriptions:
+      - protocol: email
+        endpoints: "${var.notification_emails}"
+
+  codedeploy_role:
+    type: aws_iam_role
+    description: IAM role for CodeDeploy service
+    config:
+      name: "${var.project}-${var.environment}-codedeploy-role"
+      assume_role_policy:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codedeploy.amazonaws.com
+            Action: sts:AssumeRole
+      managed_policy_arns:
+        - arn:aws:iam::aws:policy/AWSCodeDeployRoleForECS
+      inline_policy:
+        - name: deployment-notifications
+          policy:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: deployment_notification_topic.arn

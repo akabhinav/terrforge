@@ -1,0 +1,272 @@
+apiVersion: terraforge/v1
+kind: CompatibilityMatrix
+metadata:
+  name: lambda-compat-matrix
+  description: AWS Lambda runtime compatibility matrix for SDKs, layers, and runtime features
+  service: lambda
+  provider: aws
+  maintainers:
+    - team: platform-serverless
+      slack: "#platform-lambda"
+  last_updated: "2026-03-15"
+
+matrix:
+  python:
+    - runtime: python3.10
+      architecture:
+        - x86_64
+        - arm64
+      sdk:
+        boto3:
+          bundled_version: "1.34.51"
+          min_compatible: "1.28.0"
+          recommended: "1.35.80"
+        botocore:
+          bundled_version: "1.34.51"
+          min_compatible: "1.28.0"
+          recommended: "1.35.80"
+        aws-lambda-powertools:
+          min_version: "2.20.0"
+          recommended_version: "3.4.0"
+          notes: "v3.x requires Python 3.10+; v2.x supported but in maintenance mode"
+        aws-xray-sdk:
+          min_version: "2.12.0"
+          recommended_version: "2.14.0"
+      layer_compatibility:
+        max_layers: 5
+        max_unzipped_size: "250 MB"
+        compatible_layer_runtimes:
+          - python3.10
+          - python3.9
+        notes: "Layers built for python3.9 are generally compatible; native extensions may need rebuild"
+      runtime_features:
+        streaming_response: true
+        snapstart: false
+        response_payload_max: "6 MB"
+        ephemeral_storage_max: "10240 MB"
+        timeout_max: "900 seconds"
+        provisioned_concurrency: true
+        graviton_support: true
+      terraform_providers:
+        hashicorp/aws:
+          min_version: "5.20.0"
+          recommended_version: "5.82.0"
+      known_issues:
+        - id: lambda-py310-numpy-arm
+          description: "numpy < 1.25 wheels for arm64 may fail to load on python3.10 AL2023 runtime"
+          severity: medium
+          workaround: "Pin numpy >= 1.25.0 or build from source for arm64"
+
+    - runtime: python3.11
+      architecture:
+        - x86_64
+        - arm64
+      sdk:
+        boto3:
+          bundled_version: "1.35.36"
+          min_compatible: "1.28.0"
+          recommended: "1.36.10"
+        botocore:
+          bundled_version: "1.35.36"
+          min_compatible: "1.28.0"
+          recommended: "1.36.10"
+        aws-lambda-powertools:
+          min_version: "2.30.0"
+          recommended_version: "3.4.0"
+          notes: "v3.x provides best performance on 3.11; leverages ExceptionGroup support"
+        aws-xray-sdk:
+          min_version: "2.13.0"
+          recommended_version: "2.14.0"
+      layer_compatibility:
+        max_layers: 5
+        max_unzipped_size: "250 MB"
+        compatible_layer_runtimes:
+          - python3.11
+          - python3.10
+        notes: "python3.10 layers generally compatible; Cython extensions must be rebuilt for 3.11 ABI"
+      runtime_features:
+        streaming_response: true
+        snapstart: false
+        response_payload_max: "6 MB"
+        ephemeral_storage_max: "10240 MB"
+        timeout_max: "900 seconds"
+        provisioned_concurrency: true
+        graviton_support: true
+        performance_note: "10-60% faster cold starts vs python3.10 due to CPython 3.11 optimizations"
+      terraform_providers:
+        hashicorp/aws:
+          min_version: "5.30.0"
+          recommended_version: "5.82.0"
+      known_issues: []
+
+    - runtime: python3.12
+      architecture:
+        - x86_64
+        - arm64
+      sdk:
+        boto3:
+          bundled_version: "1.36.1"
+          min_compatible: "1.34.0"
+          recommended: "1.36.10"
+        botocore:
+          bundled_version: "1.36.1"
+          min_compatible: "1.34.0"
+          recommended: "1.36.10"
+        aws-lambda-powertools:
+          min_version: "3.0.0"
+          recommended_version: "3.4.0"
+          notes: "v3.x required for python3.12; v2.x not supported on this runtime"
+        aws-xray-sdk:
+          min_version: "2.14.0"
+          recommended_version: "2.14.0"
+      layer_compatibility:
+        max_layers: 5
+        max_unzipped_size: "250 MB"
+        compatible_layer_runtimes:
+          - python3.12
+          - python3.11
+        notes: "python3.11 layers may work but native extensions must be rebuilt; distutils removal affects some packages"
+      runtime_features:
+        streaming_response: true
+        snapstart: false
+        response_payload_max: "6 MB"
+        ephemeral_storage_max: "10240 MB"
+        timeout_max: "900 seconds"
+        provisioned_concurrency: true
+        graviton_support: true
+        performance_note: "Additional 5-15% cold start improvement over python3.11"
+      terraform_providers:
+        hashicorp/aws:
+          min_version: "5.50.0"
+          recommended_version: "5.82.0"
+      known_issues:
+        - id: lambda-py312-distutils-layers
+          description: "Layers containing packages that import distutils will fail at import time"
+          severity: high
+          workaround: "Rebuild layers with setuptools as distutils replacement; set SETUPTOOLS_USE_DISTUTILS=stdlib if needed"
+
+  nodejs:
+    - runtime: nodejs18.x
+      architecture:
+        - x86_64
+        - arm64
+      sdk:
+        aws-sdk-v3:
+          bundled_version: "3.490.0"
+          min_compatible: "3.400.0"
+          recommended: "3.700.0"
+          notes: "AWS SDK v3 is bundled; v2 is NOT included and must be packaged separately"
+        aws-lambda-powertools:
+          min_version: "1.14.0"
+          recommended_version: "2.12.0"
+        aws-xray-sdk:
+          min_version: "3.5.0"
+          recommended_version: "3.9.0"
+      layer_compatibility:
+        max_layers: 5
+        max_unzipped_size: "250 MB"
+        compatible_layer_runtimes:
+          - nodejs18.x
+          - nodejs16.x
+        notes: "nodejs16.x layers generally compatible; native addons must be rebuilt for Node 18"
+      runtime_features:
+        streaming_response: true
+        snapstart: false
+        response_payload_max: "6 MB"
+        ephemeral_storage_max: "10240 MB"
+        timeout_max: "900 seconds"
+        provisioned_concurrency: true
+        graviton_support: true
+        esm_support: true
+        esm_notes: "ESM supported via .mjs extension or type:module in package.json"
+      terraform_providers:
+        hashicorp/aws:
+          min_version: "5.20.0"
+          recommended_version: "5.82.0"
+      known_issues:
+        - id: lambda-node18-fetch-abort
+          description: "Global fetch AbortController may leak memory on timeout in high-concurrency functions"
+          severity: medium
+          workaround: "Use node-fetch with explicit AbortController cleanup or upgrade to nodejs20.x"
+
+    - runtime: nodejs20.x
+      architecture:
+        - x86_64
+        - arm64
+      sdk:
+        aws-sdk-v3:
+          bundled_version: "3.600.0"
+          min_compatible: "3.500.0"
+          recommended: "3.700.0"
+        aws-lambda-powertools:
+          min_version: "2.0.0"
+          recommended_version: "2.12.0"
+        aws-xray-sdk:
+          min_version: "3.7.0"
+          recommended_version: "3.9.0"
+      layer_compatibility:
+        max_layers: 5
+        max_unzipped_size: "250 MB"
+        compatible_layer_runtimes:
+          - nodejs20.x
+          - nodejs18.x
+        notes: "nodejs18.x layers compatible in most cases; OpenSSL 3.0 API differences may affect crypto layers"
+      runtime_features:
+        streaming_response: true
+        snapstart: false
+        response_payload_max: "6 MB"
+        ephemeral_storage_max: "10240 MB"
+        timeout_max: "900 seconds"
+        provisioned_concurrency: true
+        graviton_support: true
+        esm_support: true
+        esm_notes: "Improved ESM detection; explicit type field in package.json recommended"
+        performance_note: "5-20% cold start improvement over nodejs18.x"
+      terraform_providers:
+        hashicorp/aws:
+          min_version: "5.40.0"
+          recommended_version: "5.82.0"
+      known_issues: []
+
+    - runtime: nodejs22.x
+      architecture:
+        - x86_64
+        - arm64
+      sdk:
+        aws-sdk-v3:
+          bundled_version: "3.700.0"
+          min_compatible: "3.600.0"
+          recommended: "3.720.0"
+        aws-lambda-powertools:
+          min_version: "2.8.0"
+          recommended_version: "2.12.0"
+        aws-xray-sdk:
+          min_version: "3.9.0"
+          recommended_version: "3.9.0"
+      layer_compatibility:
+        max_layers: 5
+        max_unzipped_size: "250 MB"
+        compatible_layer_runtimes:
+          - nodejs22.x
+          - nodejs20.x
+        notes: "nodejs20.x layers generally compatible; test require(ESM) behavior changes"
+      runtime_features:
+        streaming_response: true
+        snapstart: false
+        response_payload_max: "6 MB"
+        ephemeral_storage_max: "10240 MB"
+        timeout_max: "900 seconds"
+        provisioned_concurrency: true
+        graviton_support: true
+        esm_support: true
+        esm_notes: "require() can load ESM modules; simplifies hybrid CJS/ESM codebases"
+        performance_note: "V8 Maglev compiler provides additional JIT performance gains"
+      terraform_providers:
+        hashicorp/aws:
+          min_version: "5.70.0"
+          recommended_version: "5.82.0"
+      known_issues:
+        - id: lambda-node22-require-esm-compat
+          description: "require() loading ESM modules may cause unexpected behavior with packages that have dual CJS/ESM exports"
+          severity: medium
+          workaround: "Set --no-experimental-require-module NODE_OPTION to disable or pin to CJS entry points"

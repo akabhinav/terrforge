@@ -1,0 +1,145 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_api_gateway
+  category: integration
+  display_name: API Gateway (HTTP API)
+  description: >-
+    Amazon API Gateway HTTP API providing a fully managed service for
+    creating, publishing, and managing RESTful and WebSocket APIs with
+    automatic scaling, authorization, and throttling.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: The name of the API
+        validation:
+          min_length: 1
+          max_length: 128
+      - name: protocol_type
+        type: string
+        description: The API protocol type
+        validation:
+          allowed_values:
+            - HTTP
+            - WEBSOCKET
+        immutable: true
+    optional:
+      - name: description
+        type: string
+        description: Description of the API
+      - name: cors_configuration
+        type: object
+        description: CORS configuration for the API
+      - name: disable_execute_api_endpoint
+        type: boolean
+        description: Disable the default execute-api endpoint
+        default: false
+      - name: route_selection_expression
+        type: string
+        description: Route selection expression (WebSocket only)
+        default: "$request.method $request.path"
+      - name: api_key_selection_expression
+        type: string
+        description: API key selection expression
+      - name: stage_name
+        type: string
+        description: Default stage name
+        default: "$default"
+      - name: stage_auto_deploy
+        type: boolean
+        description: Enable auto-deploy for the stage
+        default: true
+      - name: access_log_destination_arn
+        type: string
+        description: CloudWatch log group ARN for access logs
+      - name: access_log_format
+        type: string
+        description: Access log format
+      - name: throttling_burst_limit
+        type: integer
+        description: Default throttling burst limit
+        default: 5000
+      - name: throttling_rate_limit
+        type: number
+        description: Default throttling rate limit
+        default: 10000
+      - name: authorizer_type
+        type: string
+        description: Authorizer type
+        validation:
+          allowed_values:
+            - JWT
+            - REQUEST
+      - name: authorizer_uri
+        type: string
+        description: Authorizer URI (Lambda ARN for REQUEST type)
+      - name: jwt_issuer
+        type: string
+        description: JWT issuer URL
+      - name: jwt_audience
+        type: list
+        description: JWT audience values
+        default: []
+      - name: mutual_tls_authentication
+        type: object
+        description: Mutual TLS authentication configuration
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: api_id
+      type: string
+      description: The ID of the API
+      source: aws_apigatewayv2_api.this.id
+    - name: arn
+      type: string
+      description: The ARN of the API
+      source: aws_apigatewayv2_api.this.arn
+    - name: api_endpoint
+      type: string
+      description: The default endpoint URL of the API
+      source: aws_apigatewayv2_api.this.api_endpoint
+    - name: execution_arn
+      type: string
+      description: The execution ARN for Lambda integration
+      source: aws_apigatewayv2_api.this.execution_arn
+    - name: stage_id
+      type: string
+      description: The ID of the default stage
+      source: aws_apigatewayv2_stage.this.id
+  compliance:
+    encryption:
+      required: true
+      kms_supported: false
+      in_transit: true
+    public_access:
+      allowed: true
+      default: true
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Team
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_apigatewayv2_api
+  feature_flags:
+    enable_access_logging:
+      description: Enable detailed access logging to CloudWatch
+      default: true
+      stable: true
+    enable_mutual_tls:
+      description: Enable mutual TLS authentication
+      default: false
+      stable: true

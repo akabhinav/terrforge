@@ -1,0 +1,77 @@
+# =============================================================================
+# TerraForge Blueprint: event-driven
+# Size Profiles - Resource Sizing for Different Scale Tiers
+# =============================================================================
+
+profiles:
+  # ---------------------------------------------------------------------------
+  # Small - Development and low-throughput event processing
+  # Estimated monthly cost: ~$20-50
+  # ---------------------------------------------------------------------------
+  small:
+    estimated_monthly_cost_usd: 35
+    lambda:
+      default_memory_size: 128      # MB
+      default_timeout: 30           # seconds
+      reserved_concurrency: null    # No limit
+    sqs:
+      visibility_timeout_seconds: 30
+      message_retention_seconds: 345600   # 4 days
+    dynamodb:
+      billing_mode: "PAY_PER_REQUEST"
+      read_capacity: 5              # Ignored for PAY_PER_REQUEST
+      write_capacity: 5
+
+  # ---------------------------------------------------------------------------
+  # Medium - Moderate event throughput
+  # Estimated monthly cost: ~$100-300
+  # ---------------------------------------------------------------------------
+  medium:
+    estimated_monthly_cost_usd: 200
+    lambda:
+      default_memory_size: 256
+      default_timeout: 60
+      reserved_concurrency: null
+    sqs:
+      visibility_timeout_seconds: 60
+      message_retention_seconds: 604800   # 7 days
+    dynamodb:
+      billing_mode: "PAY_PER_REQUEST"
+      read_capacity: 25
+      write_capacity: 25
+
+  # ---------------------------------------------------------------------------
+  # Large - High-throughput event processing
+  # Estimated monthly cost: ~$500-1,500
+  # ---------------------------------------------------------------------------
+  large:
+    estimated_monthly_cost_usd: 1000
+    lambda:
+      default_memory_size: 512
+      default_timeout: 120
+      reserved_concurrency: 100
+    sqs:
+      visibility_timeout_seconds: 120
+      message_retention_seconds: 1209600  # 14 days
+    dynamodb:
+      billing_mode: "PROVISIONED"
+      read_capacity: 100
+      write_capacity: 100
+
+  # ---------------------------------------------------------------------------
+  # XLarge - Maximum throughput event processing
+  # Estimated monthly cost: ~$2,000-5,000
+  # ---------------------------------------------------------------------------
+  xlarge:
+    estimated_monthly_cost_usd: 3500
+    lambda:
+      default_memory_size: 1024
+      default_timeout: 300
+      reserved_concurrency: 500
+    sqs:
+      visibility_timeout_seconds: 300
+      message_retention_seconds: 1209600
+    dynamodb:
+      billing_mode: "PROVISIONED"
+      read_capacity: 500
+      write_capacity: 500

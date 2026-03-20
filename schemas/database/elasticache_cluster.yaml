@@ -1,0 +1,146 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_elasticache_cluster
+  category: database
+  display_name: ElastiCache Cluster
+  description: >-
+    Amazon ElastiCache cluster providing fully managed in-memory data store
+    compatible with Redis or Memcached for caching, session storage, and
+    real-time analytics workloads.
+spec:
+  inputs:
+    required:
+      - name: cluster_id
+        type: string
+        description: The cluster identifier
+        validation:
+          pattern: "^[a-z][a-z0-9-]*$"
+          max_length: 50
+        immutable: true
+      - name: engine
+        type: string
+        description: The cache engine
+        validation:
+          allowed_values:
+            - redis
+            - memcached
+      - name: node_type
+        type: string
+        description: The instance type for cache nodes
+    optional:
+      - name: engine_version
+        type: string
+        description: Engine version
+      - name: num_cache_nodes
+        type: integer
+        description: Number of cache nodes
+        default: 1
+      - name: port
+        type: integer
+        description: Port number for the cache
+        default: 6379
+      - name: parameter_group_name
+        type: string
+        description: Name of the parameter group
+      - name: subnet_group_name
+        type: string
+        description: Subnet group name
+      - name: security_group_ids
+        type: list
+        description: Security group IDs
+        default: []
+      - name: az_mode
+        type: string
+        description: Availability Zone mode (Memcached)
+        default: single-az
+        validation:
+          allowed_values:
+            - single-az
+            - cross-az
+      - name: snapshot_retention_limit
+        type: integer
+        description: Number of days to retain snapshots (Redis)
+        default: 7
+      - name: snapshot_window
+        type: string
+        description: Snapshot window (UTC)
+        default: "03:00-04:00"
+      - name: maintenance_window
+        type: string
+        description: Maintenance window (UTC)
+        default: "sun:05:00-sun:06:00"
+      - name: notification_topic_arn
+        type: string
+        description: SNS topic ARN for notifications
+      - name: apply_immediately
+        type: boolean
+        description: Apply changes immediately
+        default: false
+      - name: at_rest_encryption_enabled
+        type: boolean
+        description: Enable encryption at rest (Redis)
+        default: true
+      - name: transit_encryption_enabled
+        type: boolean
+        description: Enable encryption in transit (Redis)
+        default: true
+      - name: auth_token
+        type: string
+        description: Auth token for Redis AUTH
+        sensitive: true
+      - name: auto_minor_version_upgrade
+        type: boolean
+        description: Enable auto minor version upgrade
+        default: true
+      - name: tags
+        type: map
+        description: Additional tags to apply
+        default: {}
+  outputs:
+    - name: cluster_id
+      type: string
+      description: The cluster ID
+      source: aws_elasticache_cluster.this.cluster_id
+    - name: arn
+      type: string
+      description: The ARN of the cluster
+      source: aws_elasticache_cluster.this.arn
+    - name: cache_nodes
+      type: list
+      description: List of cache node details
+      source: aws_elasticache_cluster.this.cache_nodes
+    - name: configuration_endpoint
+      type: string
+      description: Configuration endpoint (Memcached)
+      source: aws_elasticache_cluster.this.configuration_endpoint
+    - name: cluster_address
+      type: string
+      description: DNS name of the cache cluster
+      source: aws_elasticache_cluster.this.cluster_address
+  compliance:
+    encryption:
+      required: true
+      kms_supported: true
+      at_rest: true
+      in_transit: true
+    public_access:
+      allowed: false
+      default: false
+      block_by_default: true
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Team
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_elasticache_cluster
