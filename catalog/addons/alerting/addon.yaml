@@ -1,0 +1,167 @@
+# TerraForge Alerting Addon
+# SNS topics, CloudWatch alarms, and PagerDuty integration
+
+apiVersion: terrforge/v1
+kind: Addon
+metadata:
+  name: alerting
+  version: "1.0.0"
+  description: >
+    Alerting and notification pipeline. Creates SNS topics for alarm routing,
+    wires CloudWatch alarms to notification channels, and optionally integrates
+    with PagerDuty for on-call incident management.
+
+compatibility:
+  blueprints:
+    - three-tier-web
+    - event-driven
+    - data-pipeline
+    - static-site
+    - ml-training
+
+dependencies:
+  - addon: monitoring
+    description: Requires monitoring addon outputs for alarm wiring
+
+requires:
+  inputs:
+    dashboard_url:
+      type: string
+      description: CloudWatch dashboard URL from monitoring addon
+      source: monitoring.dashboard_url
+      required: true
+    log_group_arn:
+      type: string
+      description: CloudWatch log group ARN from monitoring addon
+      source: monitoring.log_group_arn
+      required: true
+    alarm_arns:
+      type: list(string)
+      description: CloudWatch alarm ARNs from monitoring addon
+      source: monitoring.alarm_arns
+      required: true
+    notification_emails:
+      type: list(string)
+      description: Email addresses for alarm notifications
+      required: true
+    pagerduty_integration_key:
+      type: string
+      description: PagerDuty Events API v2 integration key
+      required: false
+      sensitive: true
+    slack_webhook_url:
+      type: string
+      description: Slack incoming webhook URL for notifications
+      required: false
+      sensitive: true
+    severity_routing:
+      type: map
+      description: >
+        Map of severity levels to notification channels.
+        Keys: critical, warning, info
+      default:
+        critical:
+          - sns
+          - pagerduty
+        warning:
+          - sns
+          - slack
+        info:
+          - slack
+
+provides:
+  outputs:
+    sns_topic_critical_arn:
+      type: string
+      description: ARN of the SNS topic for critical alerts
+    sns_topic_warning_arn:
+      type: string
+      description: ARN of the SNS topic for warning alerts
+    sns_topic_info_arn:
+      type: string
+      description: ARN of the SNS topic for informational alerts
+    pagerduty_service_id:
+      type: string
+      description: PagerDuty service ID (if integration enabled)
+
+resources:
+  sns_topic_critical:
+    type: aws_sns_topic
+    description: SNS topic for critical severity alerts
+    config:
+      name: "${var.project}-${var.environment}-alerts-critical"
+      kms_master_key_id: alias/aws/sns
+    subscriptions:
+      - protocol: email
+        endpoints: "${var.notification_emails}"
+      - protocol: https
+        endpoint: "${var.pagerduty_integration_key != '' ? local.pagerduty_endpoint : null}"
+        condition: var.pagerduty_integration_key != ""
+
+  sns_topic_warning:
+    type: aws_sns_topic
+    description: SNS topic for warning severity alerts
+    config:
+      name: "${var.project}-${var.environment}-alerts-warning"
+      kms_master_key_id: alias/aws/sns
+    subscriptions:
+      - protocol: email
+        endpoints: "${var.notification_emails}"
+      - protocol: https
+        endpoint: "${var.slack_webhook_url}"
+        condition: var.slack_webhook_url != ""
+
+  sns_topic_info:
+    type: aws_sns_topic
+    description: SNS topic for informational alerts
+    config:
+      name: "${var.project}-${var.environment}-alerts-info"
+    subscriptions:
+      - protocol: https
+        endpoint: "${var.slack_webhook_url}"
+        condition: var.slack_webhook_url != ""
+
+  alarm_action_wiring:
+    description: >
+      Wires existing monitoring alarm ARNs to the appropriate SNS topics
+      based on severity routing configuration.
+    type: aws_cloudwatch_metric_alarm_update
+    config:
+      alarm_arns: "${var.alarm_arns}"
+      action_mapping:
+        high-cpu: sns_topic_warning
+        high-memory: sns_topic_warning
+        high-error-rate: sns_topic_critical
+        log-error-filter: sns_topic_info
+
+  pagerduty_integration:
+    type: custom_pagerduty
+    description: PagerDuty service and escalation policy integration
+    condition: var.pagerduty_integration_key != ""
+    config:
+      integration_key: "${var.pagerduty_integration_key}"
+      service_name: "${var.project}-${var.environment}"
+      urgency_rules:
+        critical: high
+        warning: low
+      auto_resolve_timeout: 14400
+      acknowledgement_timeout: 1800
+
+  sns_topic_policy:
+    type: aws_sns_topic_policy
+    description: IAM policy allowing CloudWatch to publish to SNS topics
+    config:
+      topics:
+        - sns_topic_critical
+        - sns_topic_warning
+        - sns_topic_info
+      policy:
+        Statement:
+          - Sid: AllowCloudWatchPublish
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: SNS:Publish
+            Condition:
+              ArnLike:
+                aws:SourceArn: "arn:aws:cloudwatch:*:*:alarm:${var.project}-*"

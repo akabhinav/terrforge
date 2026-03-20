@@ -1,0 +1,139 @@
+# TerraForge Blueprint Catalog
+# Index of all available infrastructure blueprints
+
+apiVersion: terrforge/v1
+kind: BlueprintCatalog
+metadata:
+  name: terrforge-blueprints
+  version: "1.0.0"
+  description: Curated collection of production-ready infrastructure blueprints
+
+blueprints:
+  three-tier-web:
+    name: Three-Tier Web Application
+    description: >
+      Classic three-tier architecture with a public-facing load balancer,
+      application tier running on ECS Fargate, and a managed RDS database
+      backend. Suitable for most web applications and APIs.
+    target_use_case: >
+      Production web applications requiring high availability, auto-scaling,
+      and managed database services. Ideal for REST APIs, web frontends,
+      and traditional request/response workloads.
+    composites:
+      - networking/vpc
+      - compute/ecs-fargate
+      - database/rds-aurora
+      - routing/alb
+      - security/waf
+      - dns/route53
+    default_addons:
+      - monitoring
+      - alerting
+      - secrets
+      - backup
+    tags:
+      - web
+      - api
+      - production
+    min_profile: small
+    profiles_ref: catalog/profiles/three-tier-web-sizes.yaml
+
+  event-driven:
+    name: Event-Driven Serverless
+    description: >
+      Serverless event-driven architecture using Lambda functions, SQS queues,
+      and DynamoDB tables. Processes events asynchronously with automatic
+      scaling and pay-per-use pricing.
+    target_use_case: >
+      Asynchronous workloads, event processing pipelines, webhook handlers,
+      and applications with variable or unpredictable traffic patterns.
+      Cost-effective for bursty workloads.
+    composites:
+      - compute/lambda
+      - messaging/sqs
+      - database/dynamodb
+      - routing/api-gateway
+      - eventing/eventbridge
+    default_addons:
+      - monitoring
+      - alerting
+    tags:
+      - serverless
+      - event-driven
+      - lambda
+    min_profile: small
+    profiles_ref: catalog/profiles/event-driven-sizes.yaml
+
+  data-pipeline:
+    name: Data Processing Pipeline
+    description: >
+      Batch and streaming data processing pipeline using S3 for storage,
+      Glue for ETL, Athena for querying, and Step Functions for orchestration.
+      Includes a data lake foundation with proper partitioning and cataloging.
+    target_use_case: >
+      ETL workloads, data lake ingestion, batch processing, analytics pipelines,
+      and data warehouse feeding. Supports both scheduled batch and near-real-time
+      streaming patterns.
+    composites:
+      - storage/s3-data-lake
+      - etl/glue
+      - query/athena
+      - orchestration/step-functions
+      - streaming/kinesis
+      - catalog/glue-catalog
+    default_addons:
+      - monitoring
+      - backup
+    tags:
+      - data
+      - etl
+      - analytics
+    min_profile: small
+    profiles_ref: catalog/profiles/data-pipeline-sizes.yaml
+
+  static-site:
+    name: Static Site with CDN
+    description: >
+      Static website hosting using S3, CloudFront CDN, ACM certificates,
+      and Route53 DNS. Includes CI/CD hooks for automated deployments
+      from source repositories.
+    target_use_case: >
+      Marketing sites, documentation portals, single-page applications (SPAs),
+      and JAMstack frontends. Extremely cost-effective with global edge caching.
+    composites:
+      - storage/s3-website
+      - cdn/cloudfront
+      - security/acm
+      - dns/route53
+    default_addons:
+      - monitoring
+      - cicd-hooks
+    tags:
+      - static
+      - cdn
+      - frontend
+
+  ml-training:
+    name: ML Training Platform
+    description: >
+      Machine learning training infrastructure with SageMaker for model training,
+      S3 for dataset and artifact storage, ECR for custom container images,
+      and Step Functions for pipeline orchestration.
+    target_use_case: >
+      Machine learning model training, hyperparameter tuning, batch inference,
+      and ML pipeline orchestration. Supports both built-in algorithms and
+      custom training containers.
+    composites:
+      - ml/sagemaker
+      - storage/s3-data-lake
+      - container-registry/ecr
+      - orchestration/step-functions
+      - networking/vpc
+      - iam/ml-roles
+    default_addons:
+      - monitoring
+      - secrets
+    tags:
+      - ml
+      - sagemaker
+      - training

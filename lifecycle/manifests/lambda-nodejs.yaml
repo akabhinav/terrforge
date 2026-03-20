@@ -1,0 +1,128 @@
+apiVersion: terraforge/v1
+kind: LifecycleManifest
+metadata:
+  name: lambda-nodejs
+  description: AWS Lambda Node.js runtime lifecycle manifest
+  service: lambda
+  runtime_family: nodejs
+  provider: aws
+  maintainers:
+    - team: platform-serverless
+      slack: "#platform-lambda"
+  last_updated: "2026-03-15"
+
+versions:
+  - version: nodejs18.x
+    status: deprecated
+    release_date: "2022-11-18"
+    deprecation_date: "2025-09-01"
+    eol_date: "2026-07-01"
+    successor: nodejs20.x
+    node_version: "18.20.4"
+    sdk_version: "aws-sdk-v3-3.500.x"
+    breaking_changes:
+      - id: node18-fetch-global
+        summary: "Global fetch API available as experimental; may conflict with node-fetch imports"
+        severity: low
+        mitigation: "Remove node-fetch dependency if only basic fetch functionality is needed"
+      - id: node18-openssl3
+        summary: "Upgraded to OpenSSL 3.0; legacy crypto algorithms disabled by default"
+        severity: high
+        mitigation: "Set --openssl-legacy-provider NODE_OPTION if legacy crypto is required; plan migration to modern algorithms"
+      - id: node18-test-runner
+        summary: "Built-in test runner available; does not affect existing test frameworks"
+        severity: low
+        mitigation: "No action required"
+    upgrade_strategy:
+      type: runtime-swap
+      zero_downtime: true
+      rollback_capable: true
+      canary_deployment: true
+      estimated_impact: "New invocations use new runtime; in-flight invocations unaffected"
+    pre_upgrade_checks:
+      - name: dependency-compatibility
+        description: "Verify all npm dependencies support target Node.js version"
+        command: "terraforge lifecycle check lambda-deps --function ${FUNCTION_NAME} --target-runtime nodejs20.x"
+        blocking: true
+      - name: native-addon-check
+        description: "Check for native addons that need recompilation for target runtime"
+        command: "terraforge lifecycle check lambda-native-addon --function ${FUNCTION_NAME} --target-runtime nodejs20.x"
+        blocking: true
+      - name: engine-field-check
+        description: "Verify package.json engines field compatibility"
+        command: "terraforge lifecycle check lambda-engines --function ${FUNCTION_NAME} --target-runtime nodejs20.x"
+        blocking: false
+
+  - version: nodejs20.x
+    status: current
+    release_date: "2023-11-15"
+    deprecation_date: "2027-05-01"
+    eol_date: "2027-11-01"
+    successor: nodejs22.x
+    node_version: "20.18.0"
+    sdk_version: "aws-sdk-v3-3.600.x"
+    breaking_changes:
+      - id: node20-permission-model
+        summary: "Experimental permission model available; does not affect Lambda by default"
+        severity: low
+        mitigation: "No action required for Lambda; useful for local development security"
+      - id: node20-url-parse-deprecated
+        summary: "url.parse() deprecated in favor of URL constructor; runtime warnings emitted"
+        severity: medium
+        mitigation: "Replace url.parse() calls with new URL() constructor"
+      - id: node20-esm-detection
+        summary: "Improved ESM detection; some edge cases in module resolution may behave differently"
+        severity: medium
+        mitigation: "Ensure package.json has explicit type field (commonjs or module)"
+    upgrade_strategy:
+      type: runtime-swap
+      zero_downtime: true
+      rollback_capable: true
+      canary_deployment: true
+      estimated_impact: "New invocations use new runtime; in-flight invocations unaffected"
+    pre_upgrade_checks:
+      - name: dependency-compatibility
+        description: "Verify all npm dependencies support target Node.js version"
+        command: "terraforge lifecycle check lambda-deps --function ${FUNCTION_NAME} --target-runtime nodejs22.x"
+        blocking: true
+      - name: esm-compatibility
+        description: "Validate ESM/CJS module resolution behavior"
+        command: "terraforge lifecycle check lambda-esm --function ${FUNCTION_NAME} --target-runtime nodejs22.x"
+        blocking: true
+
+  - version: nodejs22.x
+    status: latest
+    release_date: "2024-11-01"
+    deprecation_date: "2028-05-01"
+    eol_date: "2028-11-01"
+    successor: null
+    node_version: "22.11.0"
+    sdk_version: "aws-sdk-v3-3.700.x"
+    breaking_changes:
+      - id: node22-require-esm
+        summary: "require() now supports loading ESM modules synchronously; changes module resolution behavior"
+        severity: high
+        mitigation: "Test module loading thoroughly; ensure no circular ESM/CJS dependencies"
+      - id: node22-glob-builtin
+        summary: "Built-in fs.glob added; may conflict with glob package"
+        severity: low
+        mitigation: "Consider replacing glob package with built-in fs.glob"
+      - id: node22-v8-maglev
+        summary: "V8 Maglev compiler enabled; micro-benchmark behavior may change"
+        severity: low
+        mitigation: "No action required; net positive for performance"
+      - id: node22-punycode-deprecated
+        summary: "punycode module deprecated; use userland punycode package"
+        severity: medium
+        mitigation: "Install punycode from npm if punycode module is used directly"
+    upgrade_strategy:
+      type: runtime-swap
+      zero_downtime: true
+      rollback_capable: true
+      canary_deployment: true
+      estimated_impact: "New invocations use new runtime; in-flight invocations unaffected"
+    pre_upgrade_checks:
+      - name: dependency-compatibility
+        description: "Verify all npm dependencies support target Node.js version"
+        command: "terraforge lifecycle check lambda-deps --function ${FUNCTION_NAME} --target-runtime nodejs22.x"
+        blocking: true

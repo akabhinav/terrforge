@@ -1,0 +1,39 @@
+# =============================================================================
+# TerraForge - LocalStack Terraform Variables
+# Use this file when running Terraform against LocalStack:
+#   terraform plan -var-file=../localstack/terraform.tfvars.localstack
+# =============================================================================
+
+# Environment
+environment = "local"
+project     = "terraforge"
+
+# AWS Configuration (LocalStack)
+aws_region     = "us-east-1"
+aws_account_id = "000000000000"
+
+# State Backend (LocalStack S3)
+state_bucket     = "terraforge-state-local"
+lock_table       = "terraforge-locks"
+state_key_prefix = "terraforge/local"
+
+# Networking
+vpc_cidr             = "10.0.0.0/16"
+public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24"]
+private_subnet_cidrs = ["10.0.10.0/24", "10.0.11.0/24"]
+availability_zones   = ["us-east-1a", "us-east-1b"]
+
+# Feature flags (disable expensive resources in local)
+enable_eks          = false
+enable_rds          = false
+enable_elasticache  = false
+enable_cloudfront   = false
+enable_route53      = false
+
+# Tags
+common_tags = {
+  Environment = "local"
+  Project     = "terraforge"
+  ManagedBy   = "terraform"
+  Backend     = "localstack"
+}

@@ -1,0 +1,157 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_s3_bucket
+  category: storage
+  display_name: S3 Bucket
+  description: >-
+    Amazon S3 bucket for scalable object storage with support for
+    versioning, lifecycle policies, encryption, replication, and
+    fine-grained access controls.
+spec:
+  inputs:
+    required:
+      - name: bucket_name
+        type: string
+        description: The name of the S3 bucket (must be globally unique)
+        validation:
+          pattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+          min_length: 3
+          max_length: 63
+        immutable: true
+    optional:
+      - name: versioning_enabled
+        type: boolean
+        description: Enable versioning for the bucket
+        default: true
+      - name: acl
+        type: string
+        description: The canned ACL to apply to the bucket
+        default: private
+        validation:
+          allowed_values:
+            - private
+            - public-read
+            - public-read-write
+            - authenticated-read
+            - log-delivery-write
+      - name: force_destroy
+        type: boolean
+        description: Allow destruction of non-empty bucket
+        default: false
+      - name: lifecycle_rules
+        type: list
+        description: Lifecycle rules for object management
+        default: []
+      - name: server_side_encryption_algorithm
+        type: string
+        description: Server-side encryption algorithm
+        default: "aws:kms"
+        validation:
+          allowed_values:
+            - AES256
+            - "aws:kms"
+            - "aws:kms:dsse"
+      - name: kms_key_id
+        type: string
+        description: ARN of the KMS key for server-side encryption
+      - name: block_public_access
+        type: boolean
+        description: Block all public access to the bucket
+        default: true
+      - name: enable_logging
+        type: boolean
+        description: Enable server access logging
+        default: true
+      - name: logging_target_bucket
+        type: string
+        description: Target bucket for access logs
+      - name: logging_target_prefix
+        type: string
+        description: Prefix for access log objects
+        default: logs/
+      - name: cors_rules
+        type: list
+        description: CORS configuration rules
+        default: []
+      - name: replication_configuration
+        type: object
+        description: Cross-region replication configuration
+      - name: object_lock_enabled
+        type: boolean
+        description: Enable S3 Object Lock
+        default: false
+      - name: tags
+        type: map
+        description: Additional tags to apply to the bucket
+        default: {}
+  outputs:
+    - name: bucket_id
+      type: string
+      description: The name of the bucket
+      source: aws_s3_bucket.this.id
+    - name: arn
+      type: string
+      description: The ARN of the bucket
+      source: aws_s3_bucket.this.arn
+    - name: bucket_domain_name
+      type: string
+      description: The bucket domain name
+      source: aws_s3_bucket.this.bucket_domain_name
+    - name: bucket_regional_domain_name
+      type: string
+      description: The region-specific bucket domain name
+      source: aws_s3_bucket.this.bucket_regional_domain_name
+    - name: hosted_zone_id
+      type: string
+      description: The Route 53 Hosted Zone ID for the bucket region
+      source: aws_s3_bucket.this.hosted_zone_id
+    - name: region
+      type: string
+      description: The AWS region the bucket resides in
+      source: aws_s3_bucket.this.region
+  compliance:
+    encryption:
+      required: true
+      default_algorithm: "aws:kms"
+      kms_supported: true
+      at_rest: true
+      in_transit: true
+    public_access:
+      allowed: false
+      default: false
+      block_by_default: true
+    logging:
+      required: true
+      default_destination: s3
+      supported_destinations:
+        - s3
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - DataClassification
+        - Team
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_s3_bucket
+  version_policy:
+    min_terraform_version: "1.5.0"
+    changelog: https://terraforge.io/changelog/aws_s3_bucket
+  feature_flags:
+    enable_intelligent_tiering:
+      description: Enable S3 Intelligent-Tiering for automatic cost optimization
+      default: false
+      stable: true
+    enable_cross_region_replication:
+      description: Enable cross-region replication for disaster recovery
+      default: false
+      stable: true
+    enable_object_lock:
+      description: Enable S3 Object Lock for WORM compliance
+      default: false
+      stable: true

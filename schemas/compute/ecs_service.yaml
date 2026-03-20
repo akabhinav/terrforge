@@ -1,0 +1,179 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_ecs_service
+  category: compute
+  display_name: ECS Service
+  description: >-
+    Amazon ECS service that runs and maintains a specified number of
+    task instances from a task definition. Supports Fargate and EC2
+    launch types with load balancer integration and auto-scaling.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: The name of the ECS service
+        validation:
+          min_length: 1
+          max_length: 255
+      - name: cluster_id
+        type: string
+        description: The ARN or name of the ECS cluster
+      - name: task_definition_arn
+        type: string
+        description: The ARN of the task definition to run
+      - name: desired_count
+        type: integer
+        description: The number of desired task instances
+        validation:
+          min: 0
+    optional:
+      - name: launch_type
+        type: string
+        description: The launch type for the service
+        default: FARGATE
+        validation:
+          allowed_values:
+            - EC2
+            - FARGATE
+            - EXTERNAL
+      - name: platform_version
+        type: string
+        description: The Fargate platform version
+        default: LATEST
+      - name: scheduling_strategy
+        type: string
+        description: Scheduling strategy for the service
+        default: REPLICA
+        validation:
+          allowed_values:
+            - REPLICA
+            - DAEMON
+      - name: subnet_ids
+        type: list
+        description: Subnet IDs for the awsvpc network mode
+        default: []
+      - name: security_group_ids
+        type: list
+        description: Security group IDs for the awsvpc network mode
+        default: []
+      - name: assign_public_ip
+        type: boolean
+        description: Assign a public IP to the task ENI
+        default: false
+      - name: load_balancer_target_group_arn
+        type: string
+        description: ARN of the ALB target group
+      - name: load_balancer_container_name
+        type: string
+        description: Container name for load balancer association
+      - name: load_balancer_container_port
+        type: integer
+        description: Container port for load balancer association
+      - name: health_check_grace_period_seconds
+        type: integer
+        description: Seconds to ignore failing load balancer health checks on new tasks
+        default: 60
+        validation:
+          min: 0
+          max: 2147483647
+      - name: enable_execute_command
+        type: boolean
+        description: Enable ECS Exec for debugging
+        default: false
+      - name: deployment_minimum_healthy_percent
+        type: integer
+        description: Minimum healthy percent during deployments
+        default: 100
+      - name: deployment_maximum_percent
+        type: integer
+        description: Maximum percent during deployments
+        default: 200
+      - name: enable_circuit_breaker
+        type: boolean
+        description: Enable deployment circuit breaker
+        default: true
+      - name: enable_circuit_breaker_rollback
+        type: boolean
+        description: Enable automatic rollback on circuit breaker
+        default: true
+      - name: force_new_deployment
+        type: boolean
+        description: Force a new deployment on apply
+        default: false
+      - name: service_registries
+        type: object
+        description: Service discovery registries configuration
+      - name: propagate_tags
+        type: string
+        description: Whether to propagate tags from task definition or service
+        default: SERVICE
+        validation:
+          allowed_values:
+            - TASK_DEFINITION
+            - SERVICE
+      - name: tags
+        type: map
+        description: Additional tags to apply to the service
+        default: {}
+  outputs:
+    - name: service_id
+      type: string
+      description: The ID of the ECS service
+      source: aws_ecs_service.this.id
+    - name: service_name
+      type: string
+      description: The name of the ECS service
+      source: aws_ecs_service.this.name
+    - name: cluster_arn
+      type: string
+      description: The ARN of the ECS cluster
+      source: aws_ecs_service.this.cluster
+    - name: iam_role
+      type: string
+      description: The IAM role associated with the service
+      source: aws_ecs_service.this.iam_role
+  compliance:
+    encryption:
+      required: true
+      kms_supported: true
+      in_transit: true
+    public_access:
+      allowed: true
+      default: false
+      block_by_default: true
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+        - firelens
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Team
+        - Service
+      propagate: true
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_ecs_service
+  version_policy:
+    min_terraform_version: "1.5.0"
+    changelog: https://terraforge.io/changelog/aws_ecs_service
+  feature_flags:
+    enable_service_connect:
+      description: Enable ECS Service Connect for service mesh capabilities
+      default: false
+      stable: true
+    enable_exec:
+      description: Enable ECS Exec for interactive container debugging
+      default: false
+      stable: true
+    enable_deployment_alarms:
+      description: Enable CloudWatch alarm-based deployment rollback
+      default: false
+      stable: false

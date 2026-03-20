@@ -1,0 +1,326 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://terraforge.io/schemas/meta/resource_schema.json",
+  "title": "TerraForge Resource Schema",
+  "description": "JSON Schema that validates all TerraForge resource schema YAML files",
+  "type": "object",
+  "required": ["apiVersion", "kind", "metadata", "spec"],
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "terraforge/v1",
+      "description": "API version for TerraForge resource schemas"
+    },
+    "kind": {
+      "const": "ResourceSchema",
+      "description": "Kind must be ResourceSchema"
+    },
+    "metadata": {
+      "type": "object",
+      "required": ["resource", "category", "display_name", "description"],
+      "additionalProperties": false,
+      "properties": {
+        "resource": {
+          "type": "string",
+          "pattern": "^aws_",
+          "description": "AWS resource identifier, must start with aws_"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "networking",
+            "compute",
+            "storage",
+            "database",
+            "security",
+            "management",
+            "integration",
+            "analytics"
+          ],
+          "description": "Resource category classification"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Human-readable display name for the resource"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "Detailed description of the resource"
+        }
+      }
+    },
+    "spec": {
+      "type": "object",
+      "required": ["inputs", "outputs", "compliance", "provider"],
+      "additionalProperties": false,
+      "properties": {
+        "inputs": {
+          "type": "object",
+          "required": ["required"],
+          "additionalProperties": false,
+          "properties": {
+            "required": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/inputField"
+              },
+              "description": "Required input fields for the resource"
+            },
+            "optional": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/inputField"
+              },
+              "description": "Optional input fields for the resource"
+            }
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/outputField"
+          },
+          "description": "Output fields exposed by the resource"
+        },
+        "compliance": {
+          "type": "object",
+          "required": ["encryption", "public_access", "logging", "tagging"],
+          "additionalProperties": false,
+          "properties": {
+            "encryption": {
+              "type": "object",
+              "required": ["required"],
+              "additionalProperties": true,
+              "properties": {
+                "required": {
+                  "type": "boolean",
+                  "description": "Whether encryption is required"
+                },
+                "default_algorithm": {
+                  "type": "string",
+                  "description": "Default encryption algorithm"
+                },
+                "kms_supported": {
+                  "type": "boolean",
+                  "description": "Whether KMS encryption is supported"
+                },
+                "at_rest": {
+                  "type": "boolean",
+                  "description": "Whether encryption at rest is enforced"
+                },
+                "in_transit": {
+                  "type": "boolean",
+                  "description": "Whether encryption in transit is enforced"
+                }
+              }
+            },
+            "public_access": {
+              "type": "object",
+              "required": ["allowed"],
+              "additionalProperties": true,
+              "properties": {
+                "allowed": {
+                  "type": "boolean",
+                  "description": "Whether public access is allowed"
+                },
+                "default": {
+                  "type": "boolean",
+                  "description": "Default public access setting"
+                },
+                "block_by_default": {
+                  "type": "boolean",
+                  "description": "Whether public access is blocked by default"
+                }
+              }
+            },
+            "logging": {
+              "type": "object",
+              "required": ["required"],
+              "additionalProperties": true,
+              "properties": {
+                "required": {
+                  "type": "boolean",
+                  "description": "Whether logging is required"
+                },
+                "default_destination": {
+                  "type": "string",
+                  "description": "Default logging destination"
+                },
+                "supported_destinations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Supported logging destinations"
+                }
+              }
+            },
+            "tagging": {
+              "type": "object",
+              "required": ["required"],
+              "additionalProperties": true,
+              "properties": {
+                "required": {
+                  "type": "boolean",
+                  "description": "Whether tagging is required"
+                },
+                "required_tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "List of required tag keys"
+                },
+                "propagate": {
+                  "type": "boolean",
+                  "description": "Whether tags propagate to child resources"
+                }
+              }
+            }
+          }
+        },
+        "provider": {
+          "type": "object",
+          "required": ["name", "min_version", "resource_type"],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Provider name (e.g., aws)"
+            },
+            "min_version": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+              "description": "Minimum provider version (semver)"
+            },
+            "resource_type": {
+              "type": "string",
+              "description": "Terraform resource type identifier"
+            }
+          }
+        },
+        "version_policy": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "deprecation_schedule": {
+              "type": "string",
+              "description": "Deprecation schedule or policy"
+            },
+            "migration_guide": {
+              "type": "string",
+              "description": "URL or path to migration guide"
+            },
+            "min_terraform_version": {
+              "type": "string",
+              "description": "Minimum Terraform version required"
+            },
+            "changelog": {
+              "type": "string",
+              "description": "URL or path to changelog"
+            }
+          }
+        },
+        "feature_flags": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["description", "default"],
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "stable": {
+                "type": "boolean"
+              }
+            }
+          },
+          "description": "Feature flags for optional capabilities"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "inputField": {
+      "type": "object",
+      "required": ["name", "type", "description"],
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Field name in snake_case"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "string",
+            "number",
+            "integer",
+            "boolean",
+            "list",
+            "map",
+            "set",
+            "object"
+          ],
+          "description": "Field data type"
+        },
+        "description": {
+          "type": "string",
+          "description": "Human-readable description of the field"
+        },
+        "default": {
+          "description": "Default value for the field"
+        },
+        "validation": {
+          "type": "object",
+          "description": "Validation rules for the field"
+        },
+        "sensitive": {
+          "type": "boolean",
+          "description": "Whether the field contains sensitive data"
+        },
+        "immutable": {
+          "type": "boolean",
+          "description": "Whether the field is immutable after creation"
+        }
+      }
+    },
+    "outputField": {
+      "type": "object",
+      "required": ["name", "type", "description", "source"],
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Output field name"
+        },
+        "type": {
+          "type": "string",
+          "description": "Output field data type"
+        },
+        "description": {
+          "type": "string",
+          "description": "Human-readable description of the output"
+        },
+        "source": {
+          "type": "string",
+          "description": "Terraform attribute path for the output value"
+        },
+        "sensitive": {
+          "type": "boolean",
+          "description": "Whether the output contains sensitive data"
+        }
+      }
+    }
+  }
+}

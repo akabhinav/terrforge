@@ -1,0 +1,100 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_security_group
+  category: networking
+  display_name: Security Group
+  description: >-
+    A virtual firewall for controlling inbound and outbound traffic to
+    AWS resources within a VPC. Supports stateful packet filtering rules.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: Name of the security group
+        validation:
+          min_length: 1
+          max_length: 255
+      - name: vpc_id
+        type: string
+        description: The VPC ID in which to create the security group
+      - name: description
+        type: string
+        description: Description of the security group
+        validation:
+          max_length: 255
+    optional:
+      - name: ingress_rules
+        type: list
+        description: List of ingress rules for the security group
+        default: []
+      - name: egress_rules
+        type: list
+        description: List of egress rules for the security group
+        default: []
+      - name: revoke_rules_on_delete
+        type: boolean
+        description: Revoke all rules before deleting the security group
+        default: false
+      - name: name_prefix
+        type: string
+        description: Creates a unique name beginning with the specified prefix
+      - name: tags
+        type: map
+        description: Additional tags to apply to the security group
+        default: {}
+  outputs:
+    - name: security_group_id
+      type: string
+      description: The ID of the security group
+      source: aws_security_group.this.id
+    - name: arn
+      type: string
+      description: The ARN of the security group
+      source: aws_security_group.this.arn
+    - name: name
+      type: string
+      description: The name of the security group
+      source: aws_security_group.this.name
+    - name: owner_id
+      type: string
+      description: The owner ID of the security group
+      source: aws_security_group.this.owner_id
+    - name: vpc_id
+      type: string
+      description: The VPC ID associated with the security group
+      source: aws_security_group.this.vpc_id
+  compliance:
+    encryption:
+      required: false
+      kms_supported: false
+    public_access:
+      allowed: true
+      default: false
+      block_by_default: true
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Purpose
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_security_group
+  feature_flags:
+    enforce_no_public_ingress:
+      description: Block all ingress rules allowing 0.0.0.0/0 source
+      default: true
+      stable: true
+    auto_egress_restrict:
+      description: Automatically restrict egress to known internal CIDR ranges
+      default: false
+      stable: false

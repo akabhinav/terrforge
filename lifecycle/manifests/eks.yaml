@@ -1,0 +1,134 @@
+apiVersion: terraforge/v1
+kind: LifecycleManifest
+metadata:
+  name: eks
+  description: Amazon EKS Kubernetes version lifecycle manifest
+  service: eks
+  provider: aws
+  maintainers:
+    - team: platform-infrastructure
+      slack: "#platform-eks"
+  last_updated: "2026-03-15"
+
+versions:
+  - version: "1.28"
+    status: deprecated
+    release_date: "2023-09-26"
+    deprecation_date: "2025-11-01"
+    eol_date: "2026-06-01"
+    successor: "1.29"
+    kubernetes_release: "1.28.13"
+    breaking_changes:
+      - id: eks-128-crd-validation
+        summary: "CRD validation strictness increased; malformed CRDs rejected on apply"
+        severity: high
+        mitigation: "Audit all CRDs with kubectl get crd -o yaml and fix validation errors before upgrade"
+      - id: eks-128-flowcontrol-ga
+        summary: "FlowControl API graduated to GA; v1beta2 removed"
+        severity: medium
+        mitigation: "Migrate FlowSchema and PriorityLevelConfiguration from v1beta2 to v1"
+      - id: eks-128-legacy-sa-token
+        summary: "Legacy ServiceAccount token auto-generation disabled by default"
+        severity: high
+        mitigation: "Use TokenRequest API or explicitly create Secret-based tokens where required"
+    upgrade_strategy:
+      type: in-place
+      max_skew: 1
+      drain_timeout: 300s
+      pod_disruption_budget_respected: true
+      surge_config:
+        max_unavailable: 1
+        max_surge: 1
+    pre_upgrade_checks:
+      - name: deprecated-api-usage
+        description: "Scan for deprecated API usage that will be removed in target version"
+        command: "terraforge lifecycle check deprecated-apis --cluster ${CLUSTER_NAME} --target-version 1.29"
+        blocking: true
+      - name: addon-compatibility
+        description: "Verify all installed addons are compatible with target version"
+        command: "terraforge lifecycle check addon-compat --cluster ${CLUSTER_NAME} --target-version 1.29"
+        blocking: true
+      - name: node-group-ami
+        description: "Ensure node group AMIs support target Kubernetes version"
+        command: "terraforge lifecycle check node-ami --cluster ${CLUSTER_NAME} --target-version 1.29"
+        blocking: true
+      - name: pdb-coverage
+        description: "Verify critical workloads have PodDisruptionBudgets configured"
+        command: "terraforge lifecycle check pdb-coverage --cluster ${CLUSTER_NAME}"
+        blocking: false
+
+  - version: "1.29"
+    status: current
+    release_date: "2024-01-23"
+    deprecation_date: "2026-07-01"
+    eol_date: "2027-01-01"
+    successor: "1.30"
+    kubernetes_release: "1.29.10"
+    breaking_changes:
+      - id: eks-129-topology-aware-hints-ga
+        summary: "TopologyAwareHints graduated to GA; behavior change in service routing"
+        severity: medium
+        mitigation: "Review service annotations for topology-aware routing; test east-west traffic patterns"
+      - id: eks-129-nftables-default
+        summary: "kube-proxy defaults to nftables backend on new node groups"
+        severity: medium
+        mitigation: "Explicitly set kube-proxy mode if iptables compatibility is required"
+      - id: eks-129-csimigration-complete
+        summary: "In-tree volume plugins fully migrated to CSI; in-tree PV provisioners removed"
+        severity: high
+        mitigation: "Ensure EBS CSI driver addon is installed and all PVs use CSI-backed storage classes"
+    upgrade_strategy:
+      type: in-place
+      max_skew: 1
+      drain_timeout: 300s
+      pod_disruption_budget_respected: true
+      surge_config:
+        max_unavailable: 1
+        max_surge: 1
+    pre_upgrade_checks:
+      - name: deprecated-api-usage
+        description: "Scan for deprecated API usage that will be removed in target version"
+        command: "terraforge lifecycle check deprecated-apis --cluster ${CLUSTER_NAME} --target-version 1.30"
+        blocking: true
+      - name: addon-compatibility
+        description: "Verify all installed addons are compatible with target version"
+        command: "terraforge lifecycle check addon-compat --cluster ${CLUSTER_NAME} --target-version 1.30"
+        blocking: true
+      - name: csi-driver-health
+        description: "Validate CSI driver health and volume attachment state"
+        command: "terraforge lifecycle check csi-health --cluster ${CLUSTER_NAME}"
+        blocking: true
+
+  - version: "1.30"
+    status: latest
+    release_date: "2024-05-15"
+    deprecation_date: "2027-01-01"
+    eol_date: "2027-07-01"
+    successor: null
+    kubernetes_release: "1.30.6"
+    breaking_changes:
+      - id: eks-130-kubelet-config-api
+        summary: "Kubelet configuration via command-line flags fully deprecated in favor of config file"
+        severity: medium
+        mitigation: "Migrate kubelet flags to KubeletConfiguration YAML; update launch templates"
+      - id: eks-130-removedv1beta1-apidiscovery
+        summary: "v1beta1 API discovery endpoint removed"
+        severity: low
+        mitigation: "Update clients that rely on v1beta1 discovery to use v1"
+    upgrade_strategy:
+      type: in-place
+      max_skew: 1
+      drain_timeout: 300s
+      pod_disruption_budget_respected: true
+      surge_config:
+        max_unavailable: 1
+        max_surge: 1
+    pre_upgrade_checks:
+      - name: deprecated-api-usage
+        description: "Scan for deprecated API usage removed in this version"
+        command: "terraforge lifecycle check deprecated-apis --cluster ${CLUSTER_NAME} --target-version 1.30"
+        blocking: true
+      - name: addon-compatibility
+        description: "Verify all installed addons are compatible with target version"
+        command: "terraforge lifecycle check addon-compat --cluster ${CLUSTER_NAME} --target-version 1.30"
+        blocking: true

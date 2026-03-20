@@ -1,0 +1,133 @@
+apiVersion: terraforge/v1
+kind: LifecycleManifest
+metadata:
+  name: opensearch
+  description: Amazon OpenSearch Service version lifecycle manifest
+  service: opensearch
+  provider: aws
+  maintainers:
+    - team: platform-search
+      slack: "#platform-opensearch"
+  last_updated: "2026-03-15"
+
+versions:
+  - version: "2.11"
+    status: deprecated
+    release_date: "2023-12-01"
+    deprecation_date: "2025-08-01"
+    eol_date: "2026-06-01"
+    successor: "2.13"
+    breaking_changes:
+      - id: os211-search-pipeline-ga
+        summary: "Search pipelines graduated to GA; experimental API endpoints removed"
+        severity: medium
+        mitigation: "Migrate from _experimental/search_pipeline to _search/pipeline API"
+      - id: os211-segment-replication
+        summary: "Segment replication performance changes; follower shard behavior updated"
+        severity: low
+        mitigation: "Monitor segment replication lag after upgrade"
+      - id: os211-index-settings
+        summary: "Several deprecated index settings removed; clusters using removed settings will reject upgrades"
+        severity: high
+        mitigation: "Run terraforge lifecycle check opensearch-settings to identify deprecated settings"
+    upgrade_strategy:
+      type: blue-green
+      zero_downtime: true
+      rolling_upgrade: true
+      estimated_downtime: "None for blue/green; 1-5 minutes per node for rolling"
+      shard_allocation_awareness: true
+    pre_upgrade_checks:
+      - name: index-compatibility
+        description: "Verify all indices are compatible with target version"
+        command: "terraforge lifecycle check opensearch-indices --domain ${DOMAIN_NAME} --target-version 2.13"
+        blocking: true
+      - name: plugin-compatibility
+        description: "Check installed plugins for target version support"
+        command: "terraforge lifecycle check opensearch-plugins --domain ${DOMAIN_NAME} --target-version 2.13"
+        blocking: true
+      - name: snapshot-readiness
+        description: "Ensure a recent snapshot exists and automated snapshots are enabled"
+        command: "terraforge lifecycle check opensearch-snapshots --domain ${DOMAIN_NAME}"
+        blocking: true
+      - name: cluster-health
+        description: "Verify cluster is in green health status with no relocating shards"
+        command: "terraforge lifecycle check opensearch-health --domain ${DOMAIN_NAME}"
+        blocking: true
+
+  - version: "2.13"
+    status: current
+    release_date: "2024-06-01"
+    deprecation_date: "2026-12-01"
+    eol_date: "2027-06-01"
+    successor: "2.15"
+    breaking_changes:
+      - id: os213-neural-search-defaults
+        summary: "Neural search plugin defaults changed; embedding dimension validation stricter"
+        severity: medium
+        mitigation: "Verify k-NN index mappings specify correct dimension; update neural search pipeline configs"
+      - id: os213-concurrent-segment-search
+        summary: "Concurrent segment search enabled by default; may increase CPU usage per query"
+        severity: medium
+        mitigation: "Monitor CPU usage; set search.concurrent_segment_search.enabled=false to revert"
+      - id: os213-remote-store-migration
+        summary: "Remote-backed storage migration path available; changes to snapshot restore behavior"
+        severity: low
+        mitigation: "Test snapshot restore workflows if using cross-cluster restore"
+    upgrade_strategy:
+      type: blue-green
+      zero_downtime: true
+      rolling_upgrade: true
+      estimated_downtime: "None for blue/green; 1-5 minutes per node for rolling"
+      shard_allocation_awareness: true
+    pre_upgrade_checks:
+      - name: index-compatibility
+        description: "Verify all indices are compatible with target version"
+        command: "terraforge lifecycle check opensearch-indices --domain ${DOMAIN_NAME} --target-version 2.15"
+        blocking: true
+      - name: plugin-compatibility
+        description: "Check installed plugins for target version support"
+        command: "terraforge lifecycle check opensearch-plugins --domain ${DOMAIN_NAME} --target-version 2.15"
+        blocking: true
+      - name: cluster-health
+        description: "Verify cluster is in green health status"
+        command: "terraforge lifecycle check opensearch-health --domain ${DOMAIN_NAME}"
+        blocking: true
+
+  - version: "2.15"
+    status: latest
+    release_date: "2025-02-01"
+    deprecation_date: "2027-08-01"
+    eol_date: "2028-02-01"
+    successor: null
+    breaking_changes:
+      - id: os215-lucene-upgrade
+        summary: "Lucene 9.12 upgrade; index format changes prevent downgrade to 2.13"
+        severity: high
+        mitigation: "Ensure rollback plan uses snapshot restore rather than version downgrade"
+      - id: os215-ml-guardrails
+        summary: "ML Commons guardrails enforced by default; unrestricted model access requires explicit config"
+        severity: medium
+        mitigation: "Configure plugins.ml_commons.allow_registering_model_via_url and related settings"
+      - id: os215-security-analytics-v2
+        summary: "Security Analytics detector schema v2; existing detectors auto-migrated"
+        severity: low
+        mitigation: "Verify security analytics detectors after upgrade; check correlation rules"
+    upgrade_strategy:
+      type: blue-green
+      zero_downtime: true
+      rolling_upgrade: true
+      estimated_downtime: "None for blue/green; 1-5 minutes per node for rolling"
+      shard_allocation_awareness: true
+    pre_upgrade_checks:
+      - name: index-compatibility
+        description: "Verify all indices are compatible with target version"
+        command: "terraforge lifecycle check opensearch-indices --domain ${DOMAIN_NAME} --target-version 2.15"
+        blocking: true
+      - name: plugin-compatibility
+        description: "Check installed plugins for target version support"
+        command: "terraforge lifecycle check opensearch-plugins --domain ${DOMAIN_NAME} --target-version 2.15"
+        blocking: true
+      - name: snapshot-before-upgrade
+        description: "Create manual snapshot before upgrade to enable rollback via restore"
+        command: "terraforge lifecycle snapshot create --domain ${DOMAIN_NAME} --reason pre-upgrade-2.15"
+        blocking: true

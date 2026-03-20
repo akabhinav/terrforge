@@ -1,0 +1,152 @@
+# TerraForge Monitoring Addon
+# CloudWatch dashboards, log groups, and metric alarms
+
+apiVersion: terrforge/v1
+kind: Addon
+metadata:
+  name: monitoring
+  version: "1.0.0"
+  description: >
+    Comprehensive monitoring setup using AWS CloudWatch. Provisions dashboards
+    for visualizing key metrics, log groups for centralized logging, and metric
+    alarms for proactive alerting on resource health and performance.
+
+compatibility:
+  blueprints:
+    - three-tier-web
+    - event-driven
+    - data-pipeline
+    - static-site
+    - ml-training
+
+requires:
+  inputs:
+    vpc_id:
+      type: string
+      description: VPC ID for network-level monitoring and flow log ingestion
+      required: true
+    service_arns:
+      type: list(string)
+      description: >
+        ARNs of services to monitor (ECS services, Lambda functions,
+        RDS instances, etc.)
+      required: true
+    environment:
+      type: string
+      description: Deployment environment name
+      default: production
+    retention_days:
+      type: number
+      description: CloudWatch log retention period in days
+      default: 30
+    enable_detailed_monitoring:
+      type: bool
+      description: Enable detailed (1-minute) CloudWatch monitoring
+      default: true
+
+provides:
+  outputs:
+    dashboard_url:
+      type: string
+      description: URL of the CloudWatch dashboard for this deployment
+    log_group_arn:
+      type: string
+      description: ARN of the centralized CloudWatch log group
+    alarm_arns:
+      type: list(string)
+      description: ARNs of all provisioned CloudWatch metric alarms
+
+resources:
+  cloudwatch_dashboard:
+    type: aws_cloudwatch_dashboard
+    description: Main operational dashboard with key service metrics
+    config:
+      dashboard_name: "${var.project}-${var.environment}-overview"
+      widgets:
+        - type: metric
+          title: CPU Utilization
+          metrics_source: service_arns
+        - type: metric
+          title: Memory Utilization
+          metrics_source: service_arns
+        - type: metric
+          title: Request Count / Invocation Count
+          metrics_source: service_arns
+        - type: metric
+          title: Error Rate
+          metrics_source: service_arns
+        - type: log
+          title: Recent Errors
+          log_group: log_group_arn
+
+  cloudwatch_log_group:
+    type: aws_cloudwatch_log_group
+    description: Centralized log group for all service logs
+    config:
+      name: "/terrforge/${var.project}/${var.environment}"
+      retention_in_days: "${var.retention_days}"
+      kms_key_id: optional
+    tags:
+      ManagedBy: terrforge
+      Addon: monitoring
+
+  vpc_flow_logs:
+    type: aws_flow_log
+    description: VPC flow logs for network traffic analysis
+    config:
+      vpc_id: "${var.vpc_id}"
+      traffic_type: ALL
+      log_destination_type: cloud-watch-logs
+      log_group_name: "/terrforge/${var.project}/${var.environment}/vpc-flow"
+      retention_in_days: 14
+
+  metric_alarms:
+    - name: high-cpu
+      type: aws_cloudwatch_metric_alarm
+      description: Alert when CPU utilization exceeds threshold
+      config:
+        comparison_operator: GreaterThanThreshold
+        evaluation_periods: 3
+        metric_name: CPUUtilization
+        namespace: AWS/ECS
+        period: 300
+        statistic: Average
+        threshold: 80
+        alarm_actions: []  # Populated by alerting addon if attached
+
+    - name: high-memory
+      type: aws_cloudwatch_metric_alarm
+      description: Alert when memory utilization exceeds threshold
+      config:
+        comparison_operator: GreaterThanThreshold
+        evaluation_periods: 3
+        metric_name: MemoryUtilization
+        namespace: AWS/ECS
+        period: 300
+        statistic: Average
+        threshold: 85
+        alarm_actions: []
+
+    - name: high-error-rate
+      type: aws_cloudwatch_metric_alarm
+      description: Alert when 5xx error rate exceeds threshold
+      config:
+        comparison_operator: GreaterThanThreshold
+        evaluation_periods: 2
+        metric_name: HTTPCode_Target_5XX_Count
+        namespace: AWS/ApplicationELB
+        period: 300
+        statistic: Sum
+        threshold: 50
+        alarm_actions: []
+
+    - name: log-error-filter
+      type: aws_cloudwatch_log_metric_filter
+      description: Metric filter for ERROR-level log entries
+      config:
+        log_group_name: "/terrforge/${var.project}/${var.environment}"
+        pattern: "ERROR"
+        metric_transformation:
+          name: ErrorCount
+          namespace: "TerraForge/${var.project}"
+          value: "1"

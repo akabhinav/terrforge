@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://terraforge.io/schemas/meta/stack_schema.json",
+  "title": "TerraForge Stack Schema",
+  "description": "JSON Schema for validating TerraForge stack.yaml files",
+  "type": "object",
+  "required": ["apiVersion", "kind", "metadata", "spec"],
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "terraforge/v1",
+      "description": "API version for TerraForge stack definitions"
+    },
+    "kind": {
+      "type": "string",
+      "const": "Stack",
+      "description": "Kind must be Stack"
+    },
+    "metadata": {
+      "type": "object",
+      "required": ["name", "team", "owner"],
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "minLength": 1,
+          "maxLength": 63,
+          "description": "Unique name for the stack"
+        },
+        "team": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Team responsible for the stack"
+        },
+        "owner": {
+          "type": "string",
+          "format": "email",
+          "description": "Email address of the stack owner"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Key-value labels for organization"
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Key-value annotations for metadata"
+        },
+        "cost_center": {
+          "type": "string",
+          "description": "Cost center identifier for billing"
+        },
+        "project": {
+          "type": "string",
+          "description": "Project this stack belongs to"
+        }
+      }
+    },
+    "spec": {
+      "type": "object",
+      "required": ["blueprint", "size", "environments"],
+      "additionalProperties": false,
+      "properties": {
+        "blueprint": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Blueprint identifier to use for this stack"
+        },
+        "size": {
+          "type": "string",
+          "enum": ["small", "medium", "large", "xlarge"],
+          "description": "T-shirt size for resource allocation"
+        },
+        "environments": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/environment"
+          },
+          "description": "List of deployment environments"
+        },
+        "compute": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["eks", "ecs", "lambda", "ec2"],
+              "description": "Compute platform type"
+            },
+            "instance_type": {
+              "type": "string",
+              "description": "Instance type for compute resources"
+            },
+            "min_instances": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Minimum number of instances"
+            },
+            "max_instances": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Maximum number of instances"
+            },
+            "auto_scaling": {
+              "type": "boolean",
+              "description": "Whether auto-scaling is enabled"
+            },
+            "kubernetes_version": {
+              "type": "string",
+              "description": "Kubernetes version for EKS clusters"
+            }
+          }
+        },
+        "database": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "engine": {
+              "type": "string",
+              "enum": [
+                "aurora-mysql",
+                "aurora-postgresql",
+                "mysql",
+                "postgresql",
+                "dynamodb",
+                "redis",
+                "memcached"
+              ],
+              "description": "Database engine type"
+            },
+            "version": {
+              "type": "string",
+              "description": "Database engine version"
+            },
+            "instance_class": {
+              "type": "string",
+              "description": "Database instance class"
+            },
+            "multi_az": {
+              "type": "boolean",
+              "description": "Whether Multi-AZ is enabled"
+            },
+            "backup_retention_days": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 35,
+              "description": "Number of days to retain backups"
+            },
+            "storage_gb": {
+              "type": "integer",
+              "minimum": 5,
+              "description": "Storage allocation in gigabytes"
+            }
+          }
+        },
+        "networking": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "vpc_cidr": {
+              "type": "string",
+              "description": "CIDR block for the VPC"
+            },
+            "public_subnets": {
+              "type": "boolean",
+              "description": "Whether to create public subnets"
+            },
+            "nat_gateway": {
+              "type": "boolean",
+              "description": "Whether to create NAT gateway"
+            },
+            "load_balancer": {
+              "type": "string",
+              "enum": ["alb", "nlb", "none"],
+              "description": "Load balancer type"
+            },
+            "cdn": {
+              "type": "boolean",
+              "description": "Whether to enable CloudFront CDN"
+            },
+            "dns": {
+              "type": "object",
+              "properties": {
+                "zone_id": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "addons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/addon"
+          },
+          "description": "Optional add-ons for the stack"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "environment": {
+      "type": "object",
+      "required": ["name", "region"],
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Environment name (e.g., dev, staging, production)"
+        },
+        "region": {
+          "type": "string",
+          "pattern": "^[a-z]{2}-[a-z]+-[0-9]+$",
+          "description": "AWS region for this environment"
+        },
+        "account_id": {
+          "type": "string",
+          "pattern": "^[0-9]{12}$",
+          "description": "AWS account ID for this environment"
+        },
+        "size_override": {
+          "type": "string",
+          "enum": ["small", "medium", "large", "xlarge"],
+          "description": "Override the stack size for this environment"
+        },
+        "feature_flags": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "description": "Feature flag overrides for this environment"
+        },
+        "variables": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Environment-specific variable overrides"
+        }
+      }
+    },
+    "addon": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Addon identifier"
+        },
+        "version": {
+          "type": "string",
+          "description": "Addon version"
+        },
+        "config": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Addon-specific configuration"
+        }
+      }
+    }
+  }
+}

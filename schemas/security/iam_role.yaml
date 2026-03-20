@@ -1,0 +1,111 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_iam_role
+  category: security
+  display_name: IAM Role
+  description: >-
+    AWS Identity and Access Management role that defines a set of
+    permissions for making AWS service requests. Supports trust policies,
+    managed policies, and inline policies with session duration controls.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: The name of the IAM role
+        validation:
+          pattern: "^[a-zA-Z][a-zA-Z0-9_+=,.@-]{0,127}$"
+          max_length: 128
+      - name: assume_role_policy
+        type: string
+        description: JSON-encoded trust policy document that grants an entity permission to assume the role
+    optional:
+      - name: description
+        type: string
+        description: Description of the IAM role
+        validation:
+          max_length: 1000
+      - name: path
+        type: string
+        description: Path prefix for the role
+        default: /
+      - name: max_session_duration
+        type: integer
+        description: Maximum session duration in seconds
+        default: 3600
+        validation:
+          min: 3600
+          max: 43200
+      - name: permissions_boundary
+        type: string
+        description: ARN of the policy that is used to set the permissions boundary
+      - name: managed_policy_arns
+        type: list
+        description: List of ARNs of managed IAM policies to attach
+        default: []
+      - name: inline_policies
+        type: list
+        description: List of inline policy documents to attach
+        default: []
+      - name: force_detach_policies
+        type: boolean
+        description: Whether to force detaching policies before destroying the role
+        default: false
+      - name: tags
+        type: map
+        description: Additional tags to apply to the IAM role
+        default: {}
+  outputs:
+    - name: role_id
+      type: string
+      description: The stable unique ID of the IAM role
+      source: aws_iam_role.this.unique_id
+    - name: arn
+      type: string
+      description: The ARN of the IAM role
+      source: aws_iam_role.this.arn
+    - name: name
+      type: string
+      description: The name of the IAM role
+      source: aws_iam_role.this.name
+    - name: create_date
+      type: string
+      description: The creation date of the IAM role
+      source: aws_iam_role.this.create_date
+  compliance:
+    encryption:
+      required: false
+      kms_supported: false
+    public_access:
+      allowed: false
+      default: false
+    logging:
+      required: true
+      default_destination: cloudtrail
+      supported_destinations:
+        - cloudtrail
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - ManagedBy
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_iam_role
+  version_policy:
+    min_terraform_version: "1.5.0"
+    changelog: https://terraforge.io/changelog/aws_iam_role
+  feature_flags:
+    enforce_permissions_boundary:
+      description: Require a permissions boundary policy on all roles
+      default: true
+      stable: true
+    enforce_session_duration_limit:
+      description: Enforce a maximum session duration of 1 hour
+      default: true
+      stable: true

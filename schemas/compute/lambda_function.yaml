@@ -1,0 +1,201 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_lambda_function
+  category: compute
+  display_name: Lambda Function
+  description: >-
+    AWS Lambda serverless compute function that runs code in response to
+    events without provisioning or managing servers. Supports multiple
+    runtimes, VPC integration, layers, and event source mappings.
+spec:
+  inputs:
+    required:
+      - name: function_name
+        type: string
+        description: Unique name for the Lambda function
+        validation:
+          pattern: "^[a-zA-Z0-9_-]+$"
+          min_length: 1
+          max_length: 64
+      - name: runtime
+        type: string
+        description: Runtime environment for the Lambda function
+        validation:
+          allowed_values:
+            - nodejs20.x
+            - nodejs18.x
+            - python3.12
+            - python3.11
+            - python3.10
+            - java21
+            - java17
+            - dotnet8
+            - dotnet6
+            - ruby3.3
+            - provided.al2023
+            - provided.al2
+      - name: handler
+        type: string
+        description: Function entrypoint in the code
+      - name: role_arn
+        type: string
+        description: ARN of the IAM role for the Lambda function execution
+    optional:
+      - name: description
+        type: string
+        description: Description of the Lambda function
+        validation:
+          max_length: 256
+      - name: memory_size
+        type: integer
+        description: Amount of memory in MB available to the function
+        default: 128
+        validation:
+          min: 128
+          max: 10240
+      - name: timeout
+        type: integer
+        description: Function execution timeout in seconds
+        default: 30
+        validation:
+          min: 1
+          max: 900
+      - name: s3_bucket
+        type: string
+        description: S3 bucket containing the function deployment package
+      - name: s3_key
+        type: string
+        description: S3 key of the function deployment package
+      - name: filename
+        type: string
+        description: Path to the function deployment package
+      - name: environment_variables
+        type: map
+        description: Environment variables for the function
+        default: {}
+      - name: vpc_config_subnet_ids
+        type: list
+        description: Subnet IDs for VPC-connected Lambda function
+        default: []
+      - name: vpc_config_security_group_ids
+        type: list
+        description: Security group IDs for VPC-connected Lambda function
+        default: []
+      - name: layers
+        type: list
+        description: List of Lambda Layer Version ARNs to attach
+        default: []
+      - name: reserved_concurrent_executions
+        type: integer
+        description: Reserved concurrent executions for the function
+        default: -1
+        validation:
+          min: -1
+      - name: publish
+        type: boolean
+        description: Whether to publish creation/change as a new Lambda function version
+        default: false
+      - name: kms_key_arn
+        type: string
+        description: ARN of the KMS key for encrypting environment variables
+      - name: tracing_mode
+        type: string
+        description: X-Ray tracing mode
+        default: Active
+        validation:
+          allowed_values:
+            - Active
+            - PassThrough
+      - name: architectures
+        type: list
+        description: Instruction set architecture
+        default:
+          - x86_64
+      - name: ephemeral_storage_size
+        type: integer
+        description: Ephemeral storage size in MB
+        default: 512
+        validation:
+          min: 512
+          max: 10240
+      - name: dead_letter_target_arn
+        type: string
+        description: ARN of an SQS queue or SNS topic for failed invocations
+      - name: tags
+        type: map
+        description: Additional tags to apply to the function
+        default: {}
+  outputs:
+    - name: function_arn
+      type: string
+      description: The ARN of the Lambda function
+      source: aws_lambda_function.this.arn
+    - name: invoke_arn
+      type: string
+      description: The ARN to invoke the Lambda function
+      source: aws_lambda_function.this.invoke_arn
+    - name: qualified_arn
+      type: string
+      description: The qualified ARN including version
+      source: aws_lambda_function.this.qualified_arn
+    - name: function_name
+      type: string
+      description: The name of the Lambda function
+      source: aws_lambda_function.this.function_name
+    - name: version
+      type: string
+      description: Latest published version of the Lambda function
+      source: aws_lambda_function.this.version
+    - name: last_modified
+      type: string
+      description: Date the function was last modified
+      source: aws_lambda_function.this.last_modified
+    - name: source_code_hash
+      type: string
+      description: Base64-encoded SHA256 hash of the deployment package
+      source: aws_lambda_function.this.source_code_hash
+  compliance:
+    encryption:
+      required: true
+      default_algorithm: "aws:kms"
+      kms_supported: true
+      at_rest: true
+      in_transit: true
+    public_access:
+      allowed: false
+      default: false
+      block_by_default: true
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Team
+      propagate: false
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_lambda_function
+  version_policy:
+    deprecation_schedule: "Runtime versions follow AWS Lambda runtime support policy"
+    min_terraform_version: "1.5.0"
+    changelog: https://terraforge.io/changelog/aws_lambda_function
+  feature_flags:
+    enable_xray_tracing:
+      description: Enable AWS X-Ray active tracing for the function
+      default: true
+      stable: true
+    enable_vpc_access:
+      description: Deploy the Lambda function inside a VPC
+      default: false
+      stable: true
+    enable_provisioned_concurrency:
+      description: Enable provisioned concurrency for consistent startup times
+      default: false
+      stable: true

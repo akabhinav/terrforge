@@ -1,0 +1,181 @@
+# TerraForge Backup Addon
+# AWS Backup plans, vaults, and selections for RDS, EFS, DynamoDB
+
+apiVersion: terrforge/v1
+kind: Addon
+metadata:
+  name: backup
+  version: "1.0.0"
+  description: >
+    Automated backup infrastructure using AWS Backup. Creates backup plans
+    with configurable schedules and retention, a dedicated backup vault
+    with encryption, and resource selections for RDS, EFS, and DynamoDB.
+
+compatibility:
+  blueprints:
+    - three-tier-web
+    - data-pipeline
+    - event-driven
+
+requires:
+  inputs:
+    project:
+      type: string
+      description: Project name for resource naming
+      required: true
+    environment:
+      type: string
+      description: Deployment environment name
+      required: true
+    rds_arns:
+      type: list(string)
+      description: ARNs of RDS instances/clusters to back up
+      required: false
+      default: []
+    efs_arns:
+      type: list(string)
+      description: ARNs of EFS file systems to back up
+      required: false
+      default: []
+    dynamodb_table_arns:
+      type: list(string)
+      description: ARNs of DynamoDB tables to back up
+      required: false
+      default: []
+    backup_schedule:
+      type: string
+      description: Cron expression for backup schedule (UTC)
+      default: "cron(0 3 * * ? *)"  # Daily at 3 AM UTC
+    retention_days:
+      type: number
+      description: Number of days to retain daily backups
+      default: 30
+    enable_continuous_backup:
+      type: bool
+      description: Enable point-in-time recovery (continuous backups) for supported resources
+      default: true
+    cross_region_copy:
+      type: string
+      description: Target region for cross-region backup copies (empty to disable)
+      required: false
+      default: ""
+    cross_region_retention_days:
+      type: number
+      description: Retention days for cross-region backup copies
+      default: 7
+
+provides:
+  outputs:
+    backup_vault_arn:
+      type: string
+      description: ARN of the AWS Backup vault
+    backup_plan_arn:
+      type: string
+      description: ARN of the AWS Backup plan
+    backup_role_arn:
+      type: string
+      description: ARN of the IAM role used by AWS Backup
+
+resources:
+  backup_vault:
+    type: aws_backup_vault
+    description: Encrypted backup vault for storing all backup recovery points
+    config:
+      name: "${var.project}-${var.environment}-vault"
+      kms_key_arn: vault_kms_key.arn
+    tags:
+      ManagedBy: terrforge
+      Addon: backup
+
+  vault_kms_key:
+    type: aws_kms_key
+    description: KMS key for encrypting backup vault contents
+    config:
+      description: "Backup vault encryption key for ${var.project}-${var.environment}"
+      deletion_window_in_days: 30
+      enable_key_rotation: true
+
+  vault_lock:
+    type: aws_backup_vault_lock_configuration
+    description: Vault lock to prevent backup deletion during retention period
+    config:
+      backup_vault_name: backup_vault.name
+      min_retention_days: "${var.retention_days}"
+
+  backup_plan:
+    type: aws_backup_plan
+    description: Backup plan defining schedule, retention, and lifecycle rules
+    config:
+      name: "${var.project}-${var.environment}-plan"
+      rules:
+        - rule_name: daily-backup
+          schedule: "${var.backup_schedule}"
+          target_vault_name: backup_vault.name
+          start_window: 60      # minutes
+          completion_window: 180 # minutes
+          lifecycle:
+            delete_after: "${var.retention_days}"
+          copy_action:
+            condition: var.cross_region_copy != ""
+            destination_vault_arn: "arn:aws:backup:${var.cross_region_copy}:*:backup-vault:${var.project}-${var.environment}-vault-dr"
+            lifecycle:
+              delete_after: "${var.cross_region_retention_days}"
+
+        - rule_name: weekly-backup
+          schedule: "cron(0 3 ? * SUN *)"
+          target_vault_name: backup_vault.name
+          start_window: 60
+          completion_window: 360
+          lifecycle:
+            delete_after: 90
+
+        - rule_name: continuous-backup
+          condition: var.enable_continuous_backup
+          enable_continuous_backup: true
+          target_vault_name: backup_vault.name
+
+  backup_selection_rds:
+    type: aws_backup_selection
+    description: Backup selection for RDS instances and clusters
+    condition: length(var.rds_arns) > 0
+    config:
+      name: "${var.project}-${var.environment}-rds"
+      iam_role_arn: backup_role.arn
+      plan_id: backup_plan.id
+      resources: "${var.rds_arns}"
+
+  backup_selection_efs:
+    type: aws_backup_selection
+    description: Backup selection for EFS file systems
+    condition: length(var.efs_arns) > 0
+    config:
+      name: "${var.project}-${var.environment}-efs"
+      iam_role_arn: backup_role.arn
+      plan_id: backup_plan.id
+      resources: "${var.efs_arns}"
+
+  backup_selection_dynamodb:
+    type: aws_backup_selection
+    description: Backup selection for DynamoDB tables
+    condition: length(var.dynamodb_table_arns) > 0
+    config:
+      name: "${var.project}-${var.environment}-dynamodb"
+      iam_role_arn: backup_role.arn
+      plan_id: backup_plan.id
+      resources: "${var.dynamodb_table_arns}"
+
+  backup_role:
+    type: aws_iam_role
+    description: IAM role assumed by AWS Backup to perform backup and restore operations
+    config:
+      name: "${var.project}-${var.environment}-backup-role"
+      assume_role_policy:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: backup.amazonaws.com
+            Action: sts:AssumeRole
+      managed_policy_arns:
+        - arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup
+        - arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores

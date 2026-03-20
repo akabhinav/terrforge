@@ -1,0 +1,60 @@
+###############################################################################
+# TerraForge - LocalStack Development Environment
+# Docker Compose configuration for local AWS service emulation
+###############################################################################
+
+version: "3.8"
+
+services:
+  localstack:
+    container_name: terraforge-localstack
+    image: localstack/localstack-pro:latest
+    ports:
+      - "4566:4566"           # LocalStack Gateway
+      - "4510-4559:4510-4559" # External service port range
+    environment:
+      # Core configuration
+      - SERVICES=s3,dynamodb,iam,eks,ecs,rds,lambda,sqs,sns,cloudwatch,kms,route53,cloudfront,acm,apigateway,events,efs,elasticache,ec2
+      - DEBUG=${DEBUG:-0}
+      - PERSISTENCE=${LOCALSTACK_PERSISTENCE:-1}
+      - LOCALSTACK_AUTH_TOKEN=${LOCALSTACK_AUTH_TOKEN:-}
+
+      # Default region and credentials
+      - AWS_DEFAULT_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+
+      # Lambda configuration
+      - LAMBDA_EXECUTOR=${LAMBDA_EXECUTOR:-docker}
+      - LAMBDA_REMOTE_DOCKER=0
+      - DOCKER_HOST=unix:///var/run/docker.sock
+
+      # Networking
+      - EDGE_PORT=4566
+      - HOSTNAME_EXTERNAL=localhost
+    volumes:
+      - "${LOCALSTACK_VOLUME_DIR:-./localstack/data}:/var/lib/localstack"
+      - "/var/run/docker.sock:/var/run/docker.sock"
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >
+          curl -sf http://localhost:4566/_localstack/health | grep -q '"s3": \"\(available\|running\)\"'
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    networks:
+      - terraforge-net
+    restart: unless-stopped
+
+networks:
+  terraforge-net:
+    name: terraforge-net
+    driver: bridge
+
+volumes:
+  localstack-data:
+    driver: local

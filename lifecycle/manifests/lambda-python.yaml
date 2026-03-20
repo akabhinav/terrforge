@@ -1,0 +1,124 @@
+apiVersion: terraforge/v1
+kind: LifecycleManifest
+metadata:
+  name: lambda-python
+  description: AWS Lambda Python runtime lifecycle manifest
+  service: lambda
+  runtime_family: python
+  provider: aws
+  maintainers:
+    - team: platform-serverless
+      slack: "#platform-lambda"
+  last_updated: "2026-03-15"
+
+versions:
+  - version: python3.10
+    status: deprecated
+    release_date: "2022-11-18"
+    deprecation_date: "2025-10-01"
+    eol_date: "2026-08-01"
+    successor: python3.11
+    python_version: "3.10.14"
+    sdk_version: "boto3-1.34.x"
+    breaking_changes:
+      - id: py310-distutils-removal
+        summary: "distutils deprecated in 3.10; removed in 3.12. Packages relying on distutils will break"
+        severity: medium
+        mitigation: "Replace distutils usage with setuptools; update requirements.txt"
+      - id: py310-typing-changes
+        summary: "PEP 604 union syntax (X | Y) available but optional; no runtime breakage"
+        severity: low
+        mitigation: "No action required; adopt new syntax at discretion"
+    upgrade_strategy:
+      type: runtime-swap
+      zero_downtime: true
+      rollback_capable: true
+      canary_deployment: true
+      estimated_impact: "New invocations use new runtime; in-flight invocations unaffected"
+    pre_upgrade_checks:
+      - name: dependency-compatibility
+        description: "Verify all pip dependencies support target Python version"
+        command: "terraforge lifecycle check lambda-deps --function ${FUNCTION_NAME} --target-runtime python3.11"
+        blocking: true
+      - name: native-extension-check
+        description: "Check for native C extensions that need recompilation for target runtime"
+        command: "terraforge lifecycle check lambda-native-ext --function ${FUNCTION_NAME} --target-runtime python3.11"
+        blocking: true
+      - name: syntax-compatibility
+        description: "Static analysis for deprecated syntax or removed stdlib modules"
+        command: "terraforge lifecycle check lambda-syntax --function ${FUNCTION_NAME} --target-runtime python3.11"
+        blocking: false
+
+  - version: python3.11
+    status: current
+    release_date: "2023-07-27"
+    deprecation_date: "2027-04-01"
+    eol_date: "2027-10-01"
+    successor: python3.12
+    python_version: "3.11.10"
+    sdk_version: "boto3-1.35.x"
+    breaking_changes:
+      - id: py311-exception-groups
+        summary: "ExceptionGroup and except* syntax introduced; libraries may raise ExceptionGroups"
+        severity: medium
+        mitigation: "Add except* handlers where asyncio or concurrent code may raise ExceptionGroups"
+      - id: py311-tomllib-stdlib
+        summary: "tomllib added to stdlib; may shadow third-party toml packages"
+        severity: low
+        mitigation: "Remove toml/tomli from requirements if only TOML reading is needed"
+      - id: py311-perf-tracing
+        summary: "CPython frame evaluation changes for performance; C extensions using internal APIs may break"
+        severity: medium
+        mitigation: "Rebuild native extensions; verify Cython-based packages are updated"
+    upgrade_strategy:
+      type: runtime-swap
+      zero_downtime: true
+      rollback_capable: true
+      canary_deployment: true
+      estimated_impact: "New invocations use new runtime; in-flight invocations unaffected"
+    pre_upgrade_checks:
+      - name: dependency-compatibility
+        description: "Verify all pip dependencies support target Python version"
+        command: "terraforge lifecycle check lambda-deps --function ${FUNCTION_NAME} --target-runtime python3.12"
+        blocking: true
+      - name: native-extension-check
+        description: "Check for native C extensions that need recompilation for target runtime"
+        command: "terraforge lifecycle check lambda-native-ext --function ${FUNCTION_NAME} --target-runtime python3.12"
+        blocking: true
+
+  - version: python3.12
+    status: latest
+    release_date: "2024-06-12"
+    deprecation_date: "2028-04-01"
+    eol_date: "2028-10-01"
+    successor: null
+    python_version: "3.12.7"
+    sdk_version: "boto3-1.36.x"
+    breaking_changes:
+      - id: py312-distutils-removed
+        summary: "distutils completely removed from stdlib; any remaining usage will fail"
+        severity: high
+        mitigation: "Replace all distutils imports with setuptools equivalents"
+      - id: py312-imp-module-removed
+        summary: "imp module removed; use importlib instead"
+        severity: medium
+        mitigation: "Replace imp.find_module/imp.load_module with importlib equivalents"
+      - id: py312-deprecated-unittest
+        summary: "Several unittest assert aliases deprecated; test code may emit warnings"
+        severity: low
+        mitigation: "Update test assertions to use non-deprecated method names"
+    upgrade_strategy:
+      type: runtime-swap
+      zero_downtime: true
+      rollback_capable: true
+      canary_deployment: true
+      estimated_impact: "New invocations use new runtime; in-flight invocations unaffected"
+    pre_upgrade_checks:
+      - name: dependency-compatibility
+        description: "Verify all pip dependencies support target Python version"
+        command: "terraforge lifecycle check lambda-deps --function ${FUNCTION_NAME} --target-runtime python3.12"
+        blocking: true
+      - name: distutils-usage
+        description: "Scan for any remaining distutils imports in code or dependencies"
+        command: "terraforge lifecycle check lambda-distutils --function ${FUNCTION_NAME}"
+        blocking: true

@@ -1,0 +1,188 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_rds_cluster
+  category: database
+  display_name: RDS Aurora Cluster
+  description: >-
+    Amazon Aurora database cluster providing MySQL and PostgreSQL
+    compatible relational database with high availability, automated
+    failover, read replicas, and serverless scaling capabilities.
+spec:
+  inputs:
+    required:
+      - name: cluster_identifier
+        type: string
+        description: The cluster identifier for the Aurora cluster
+        validation:
+          pattern: "^[a-z][a-z0-9-]*$"
+          min_length: 1
+          max_length: 63
+        immutable: true
+      - name: engine
+        type: string
+        description: The database engine to use
+        validation:
+          allowed_values:
+            - aurora-mysql
+            - aurora-postgresql
+      - name: engine_version
+        type: string
+        description: The engine version for the Aurora cluster
+      - name: master_username
+        type: string
+        description: Master username for the database
+        sensitive: true
+        immutable: true
+      - name: master_password
+        type: string
+        description: Master password for the database
+        sensitive: true
+      - name: db_subnet_group_name
+        type: string
+        description: The DB subnet group name for the cluster
+    optional:
+      - name: database_name
+        type: string
+        description: Name of the default database to create
+      - name: port
+        type: integer
+        description: The port on which the database accepts connections
+        default: 3306
+      - name: vpc_security_group_ids
+        type: list
+        description: List of VPC security group IDs to associate
+        default: []
+      - name: availability_zones
+        type: list
+        description: List of Availability Zones for the cluster
+      - name: backup_retention_period
+        type: integer
+        description: Number of days to retain backups
+        default: 7
+        validation:
+          min: 1
+          max: 35
+      - name: preferred_backup_window
+        type: string
+        description: Daily time range for automated backups (UTC)
+        default: "03:00-04:00"
+      - name: preferred_maintenance_window
+        type: string
+        description: Weekly maintenance window (UTC)
+        default: "sun:05:00-sun:06:00"
+      - name: storage_encrypted
+        type: boolean
+        description: Whether the storage is encrypted
+        default: true
+      - name: kms_key_id
+        type: string
+        description: ARN of the KMS key for storage encryption
+      - name: deletion_protection
+        type: boolean
+        description: Enable deletion protection
+        default: true
+      - name: skip_final_snapshot
+        type: boolean
+        description: Skip final snapshot on deletion
+        default: false
+      - name: final_snapshot_identifier
+        type: string
+        description: Identifier for the final snapshot
+      - name: iam_database_authentication_enabled
+        type: boolean
+        description: Enable IAM database authentication
+        default: true
+      - name: enabled_cloudwatch_logs_exports
+        type: list
+        description: Log types to export to CloudWatch
+        default:
+          - audit
+          - error
+          - general
+          - slowquery
+      - name: serverless_v2_scaling_configuration
+        type: object
+        description: Serverless v2 scaling configuration with min and max ACU
+      - name: copy_tags_to_snapshot
+        type: boolean
+        description: Copy all tags to snapshots
+        default: true
+      - name: tags
+        type: map
+        description: Additional tags to apply to the cluster
+        default: {}
+  outputs:
+    - name: cluster_id
+      type: string
+      description: The RDS cluster identifier
+      source: aws_rds_cluster.this.id
+    - name: arn
+      type: string
+      description: The ARN of the RDS cluster
+      source: aws_rds_cluster.this.arn
+    - name: endpoint
+      type: string
+      description: The DNS address of the RDS cluster (writer)
+      source: aws_rds_cluster.this.endpoint
+    - name: reader_endpoint
+      type: string
+      description: The DNS address of the RDS cluster (reader)
+      source: aws_rds_cluster.this.reader_endpoint
+    - name: port
+      type: integer
+      description: The port the cluster is listening on
+      source: aws_rds_cluster.this.port
+    - name: cluster_resource_id
+      type: string
+      description: The RDS cluster resource ID
+      source: aws_rds_cluster.this.cluster_resource_id
+    - name: hosted_zone_id
+      type: string
+      description: The Route53 hosted zone ID of the endpoint
+      source: aws_rds_cluster.this.hosted_zone_id
+  compliance:
+    encryption:
+      required: true
+      default_algorithm: "aws:kms"
+      kms_supported: true
+      at_rest: true
+      in_transit: true
+    public_access:
+      allowed: false
+      default: false
+      block_by_default: true
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - DataClassification
+        - BackupSchedule
+      propagate: true
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_rds_cluster
+  version_policy:
+    deprecation_schedule: "Engine versions follow AWS deprecation schedule"
+    min_terraform_version: "1.5.0"
+    changelog: https://terraforge.io/changelog/aws_rds_cluster
+  feature_flags:
+    enable_performance_insights:
+      description: Enable Performance Insights for database monitoring
+      default: true
+      stable: true
+    enable_serverless_v2:
+      description: Enable Aurora Serverless v2 for auto-scaling capacity
+      default: false
+      stable: true
+    enable_global_database:
+      description: Enable Aurora Global Database for cross-region replication
+      default: false
+      stable: false

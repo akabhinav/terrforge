@@ -1,0 +1,107 @@
+apiVersion: terraforge/v1
+kind: LifecycleManifest
+metadata:
+  name: elasticache-redis
+  description: Amazon ElastiCache Redis engine version lifecycle manifest
+  service: elasticache
+  engine: redis
+  provider: aws
+  maintainers:
+    - team: platform-data
+      slack: "#platform-caching"
+  last_updated: "2026-03-15"
+
+versions:
+  - version: "7.0"
+    version_detail: "7.0.7"
+    status: current
+    release_date: "2023-05-01"
+    deprecation_date: "2027-03-01"
+    eol_date: "2027-09-01"
+    successor: "7.1"
+    breaking_changes:
+      - id: redis70-acl-v2
+        summary: "ACL v2 with command-level selectors; existing ACL rules may need updates"
+        severity: high
+        mitigation: "Audit existing ACL configurations; test with new ACL selector syntax"
+      - id: redis70-function-api
+        summary: "Redis Functions introduced as alternative to EVAL scripts; Lua scripting still supported"
+        severity: low
+        mitigation: "No action required; consider migrating EVAL scripts to Functions for better management"
+      - id: redis70-sharded-pubsub
+        summary: "Sharded Pub/Sub introduced; clients using Pub/Sub in cluster mode must use SSUBSCRIBE"
+        severity: medium
+        mitigation: "Update clients using Pub/Sub in cluster mode to use sharded Pub/Sub commands"
+      - id: redis70-command-info-v2
+        summary: "COMMAND INFO response format changed; client libraries may need updates"
+        severity: medium
+        mitigation: "Upgrade Redis client libraries to versions that support Redis 7.0 COMMAND INFO format"
+    engine_specific_breaking_changes:
+      - id: elasticache-redis70-encryption-transit
+        summary: "Encryption in-transit enabled by default on new replication groups"
+        severity: medium
+        mitigation: "Ensure all clients support TLS connections; update connection strings to use TLS endpoints"
+      - id: elasticache-redis70-r7g-default
+        summary: "r7g instance family recommended; r6g instances still supported"
+        severity: low
+        mitigation: "Plan instance family migration to r7g for improved performance"
+    upgrade_strategy:
+      type: engine-version-upgrade
+      requires_maintenance_window: true
+      zero_downtime: true
+      rolling_upgrade: true
+      estimated_impact: "Brief failover during primary node upgrade; sub-second with cluster mode"
+    pre_upgrade_checks:
+      - name: client-compatibility
+        description: "Verify Redis client library versions support target engine version"
+        command: "terraforge lifecycle check redis-clients --cluster ${CLUSTER_NAME} --target-version 7.1"
+        blocking: true
+      - name: lua-script-audit
+        description: "Scan for Lua scripts that may behave differently in new version"
+        command: "terraforge lifecycle check redis-lua --cluster ${CLUSTER_NAME} --target-version 7.1"
+        blocking: false
+      - name: memory-usage
+        description: "Ensure sufficient memory headroom for upgrade process"
+        command: "terraforge lifecycle check redis-memory --cluster ${CLUSTER_NAME}"
+        blocking: true
+
+  - version: "7.1"
+    version_detail: "7.1.0"
+    status: latest
+    release_date: "2024-11-01"
+    deprecation_date: "2028-03-01"
+    eol_date: "2028-09-01"
+    successor: null
+    breaking_changes:
+      - id: redis71-trigger-functions
+        summary: "Triggers and functions engine changes; Redis Functions API refinements"
+        severity: medium
+        mitigation: "Review and test existing Redis Functions; update function signatures if needed"
+      - id: redis71-hash-field-expiry
+        summary: "Per-field expiration on hashes introduced; HGETALL behavior includes expired field handling"
+        severity: low
+        mitigation: "No action required unless relying on exact HGETALL field count behavior"
+      - id: redis71-client-eviction
+        summary: "Client eviction policies refined; maxmemory-clients behavior more aggressive"
+        severity: medium
+        mitigation: "Review maxmemory-clients settings; ensure connection pooling is properly sized"
+    engine_specific_breaking_changes:
+      - id: elasticache-redis71-serverless-compat
+        summary: "ElastiCache Serverless for Redis now supports 7.1 features; connection behavior may differ"
+        severity: medium
+        mitigation: "Test Serverless Redis endpoint compatibility if migrating from provisioned clusters"
+    upgrade_strategy:
+      type: engine-version-upgrade
+      requires_maintenance_window: true
+      zero_downtime: true
+      rolling_upgrade: true
+      estimated_impact: "Brief failover during primary node upgrade; sub-second with cluster mode"
+    pre_upgrade_checks:
+      - name: client-compatibility
+        description: "Verify Redis client library versions support target engine version"
+        command: "terraforge lifecycle check redis-clients --cluster ${CLUSTER_NAME} --target-version 7.1"
+        blocking: true
+      - name: memory-usage
+        description: "Ensure sufficient memory headroom for upgrade process"
+        command: "terraforge lifecycle check redis-memory --cluster ${CLUSTER_NAME}"
+        blocking: true

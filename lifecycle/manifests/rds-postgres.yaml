@@ -1,0 +1,147 @@
+apiVersion: terraforge/v1
+kind: LifecycleManifest
+metadata:
+  name: rds-postgres
+  description: Amazon RDS PostgreSQL engine version lifecycle manifest
+  service: rds
+  engine: postgres
+  provider: aws
+  maintainers:
+    - team: platform-data
+      slack: "#platform-rds"
+  last_updated: "2026-03-15"
+
+versions:
+  - version: "14.x"
+    version_detail: "14.13"
+    status: deprecated
+    release_date: "2022-06-01"
+    deprecation_date: "2025-11-01"
+    eol_date: "2026-11-01"
+    successor: "15.x"
+    breaking_changes:
+      - id: pg14-multirange-reserved
+        summary: "Multirange type names become reserved; custom types using multirange naming may conflict"
+        severity: medium
+        mitigation: "Rename custom types that conflict with built-in multirange types before upgrading"
+      - id: pg14-libpq-pipeline
+        summary: "libpq pipeline mode changes may affect connection pooling behavior"
+        severity: low
+        mitigation: "Test application connection pooling with PgBouncer or RDS Proxy after upgrade"
+      - id: pg14-group-role-changes
+        summary: "pg_read_all_settings, pg_read_all_stats predefined roles behavior changed"
+        severity: medium
+        mitigation: "Audit role grants and update application service roles as needed"
+    engine_specific_breaking_changes:
+      - id: rds-pg14-parameter-group-family
+        summary: "Parameter group family changes from postgres13 to postgres14; custom parameters require migration"
+        severity: high
+        mitigation: "Create new parameter group with family postgres15 and migrate custom settings"
+      - id: rds-pg14-extension-compat
+        summary: "Several extensions require version updates; PostGIS must be >= 3.3, pg_stat_statements reset"
+        severity: high
+        mitigation: "Pre-upgrade extension versions; schedule pg_stat_statements data export"
+    upgrade_strategy:
+      type: major-version-upgrade
+      requires_maintenance_window: true
+      allows_read_replica_upgrade: false
+      backup_required: true
+      estimated_downtime: "10-30 minutes depending on database size"
+      multi_az_behavior: "Both instances upgraded; brief failover occurs"
+    pre_upgrade_checks:
+      - name: extension-compatibility
+        description: "Verify all installed extensions are compatible with target version"
+        command: "terraforge lifecycle check pg-extensions --instance ${DB_INSTANCE} --target-version 15"
+        blocking: true
+      - name: parameter-group-audit
+        description: "Compare custom parameters between source and target parameter group families"
+        command: "terraforge lifecycle check pg-params --instance ${DB_INSTANCE} --target-version 15"
+        blocking: true
+      - name: logical-replication-slots
+        description: "Check for active logical replication slots that may block upgrade"
+        command: "terraforge lifecycle check pg-replication-slots --instance ${DB_INSTANCE}"
+        blocking: true
+      - name: prepared-transactions
+        description: "Ensure no open prepared transactions exist"
+        command: "terraforge lifecycle check pg-prepared-txn --instance ${DB_INSTANCE}"
+        blocking: true
+
+  - version: "15.x"
+    version_detail: "15.8"
+    status: current
+    release_date: "2023-04-01"
+    deprecation_date: "2027-05-01"
+    eol_date: "2027-11-01"
+    successor: "16.x"
+    breaking_changes:
+      - id: pg15-public-schema-perms
+        summary: "CREATE permission on public schema revoked by default for non-superusers"
+        severity: high
+        mitigation: "Explicitly grant CREATE on public schema to application roles or use dedicated schemas"
+      - id: pg15-sort-nulls-behavior
+        summary: "UNIQUE NULLS NOT DISTINCT added; existing UNIQUE constraints treat NULLs as distinct"
+        severity: low
+        mitigation: "Review unique constraints where NULL handling is significant"
+      - id: pg15-json-logging
+        summary: "JSON-format logging now available and may affect log parsing pipelines"
+        severity: low
+        mitigation: "Update log parsing if switching to JSON log format"
+    engine_specific_breaking_changes:
+      - id: rds-pg15-icu-collation
+        summary: "ICU collation support changes; default collation may differ for new databases"
+        severity: medium
+        mitigation: "Explicitly specify collation in CREATE DATABASE or verify application locale expectations"
+      - id: rds-pg15-ssl-min-version
+        summary: "RDS enforces TLS 1.2 minimum by default on PG15 instances"
+        severity: medium
+        mitigation: "Verify all clients support TLS 1.2; update legacy connection libraries"
+    upgrade_strategy:
+      type: major-version-upgrade
+      requires_maintenance_window: true
+      allows_read_replica_upgrade: false
+      backup_required: true
+      estimated_downtime: "10-30 minutes depending on database size"
+      multi_az_behavior: "Both instances upgraded; brief failover occurs"
+    pre_upgrade_checks:
+      - name: extension-compatibility
+        description: "Verify all installed extensions are compatible with target version"
+        command: "terraforge lifecycle check pg-extensions --instance ${DB_INSTANCE} --target-version 16"
+        blocking: true
+      - name: public-schema-grants
+        description: "Audit CREATE grants on public schema for application users"
+        command: "terraforge lifecycle check pg-public-grants --instance ${DB_INSTANCE}"
+        blocking: false
+
+  - version: "16.x"
+    version_detail: "16.4"
+    status: latest
+    release_date: "2024-03-01"
+    deprecation_date: "2028-05-01"
+    eol_date: "2028-11-01"
+    successor: null
+    breaking_changes:
+      - id: pg16-locale-provider
+        summary: "Default locale provider changed to ICU for new databases; affects sort order"
+        severity: medium
+        mitigation: "Explicitly set locale provider to libc if existing sort order must be preserved"
+      - id: pg16-pg-stat-activity-query
+        summary: "pg_stat_activity.query now truncated at track_activity_query_size consistently"
+        severity: low
+        mitigation: "Increase track_activity_query_size if monitoring relies on full query text"
+    engine_specific_breaking_changes:
+      - id: rds-pg16-logical-replication-parallel
+        summary: "Parallel apply for logical replication enabled by default; may increase CPU usage"
+        severity: medium
+        mitigation: "Monitor replica CPU after upgrade; adjust max_parallel_apply_workers_per_subscription if needed"
+    upgrade_strategy:
+      type: major-version-upgrade
+      requires_maintenance_window: true
+      allows_read_replica_upgrade: false
+      backup_required: true
+      estimated_downtime: "10-30 minutes depending on database size"
+      multi_az_behavior: "Both instances upgraded; brief failover occurs"
+    pre_upgrade_checks:
+      - name: extension-compatibility
+        description: "Verify all installed extensions are compatible with target version"
+        command: "terraforge lifecycle check pg-extensions --instance ${DB_INSTANCE} --target-version 16"
+        blocking: true

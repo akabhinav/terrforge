@@ -1,0 +1,151 @@
+apiVersion: terraforge/v1
+kind: ResourceSchema
+metadata:
+  resource: aws_eks_cluster
+  category: compute
+  display_name: EKS Cluster
+  description: >-
+    Amazon Elastic Kubernetes Service cluster providing a managed
+    Kubernetes control plane with automated upgrades, high availability,
+    and integration with AWS networking and security services.
+spec:
+  inputs:
+    required:
+      - name: name
+        type: string
+        description: Name of the EKS cluster
+        validation:
+          pattern: "^[a-zA-Z][a-zA-Z0-9-]*$"
+          min_length: 1
+          max_length: 100
+        immutable: true
+      - name: kubernetes_version
+        type: string
+        description: Desired Kubernetes version for the cluster
+        validation:
+          pattern: "^[0-9]+\\.[0-9]+$"
+      - name: role_arn
+        type: string
+        description: ARN of the IAM role for the EKS cluster service
+      - name: subnet_ids
+        type: list
+        description: List of subnet IDs for the EKS cluster ENIs (minimum 2 AZs)
+        validation:
+          min_items: 2
+    optional:
+      - name: security_group_ids
+        type: list
+        description: Additional security group IDs for the cluster
+        default: []
+      - name: endpoint_private_access
+        type: boolean
+        description: Enable private API server endpoint
+        default: true
+      - name: endpoint_public_access
+        type: boolean
+        description: Enable public API server endpoint
+        default: false
+      - name: public_access_cidrs
+        type: list
+        description: CIDR blocks allowed to access the public API endpoint
+        default:
+          - "0.0.0.0/0"
+      - name: service_ipv4_cidr
+        type: string
+        description: The CIDR block for Kubernetes service IPs
+        default: "172.20.0.0/16"
+      - name: enabled_cluster_log_types
+        type: list
+        description: List of control plane log types to enable
+        default:
+          - api
+          - audit
+          - authenticator
+          - controllerManager
+          - scheduler
+      - name: encryption_config_key_arn
+        type: string
+        description: ARN of the KMS key for secrets encryption
+      - name: enable_irsa
+        type: boolean
+        description: Enable IAM Roles for Service Accounts (IRSA)
+        default: true
+      - name: tags
+        type: map
+        description: Additional tags to apply to the EKS cluster
+        default: {}
+  outputs:
+    - name: cluster_id
+      type: string
+      description: The ID of the EKS cluster
+      source: aws_eks_cluster.this.id
+    - name: arn
+      type: string
+      description: The ARN of the EKS cluster
+      source: aws_eks_cluster.this.arn
+    - name: endpoint
+      type: string
+      description: The endpoint URL for the Kubernetes API server
+      source: aws_eks_cluster.this.endpoint
+    - name: certificate_authority
+      type: string
+      description: Base64 encoded certificate data for cluster authentication
+      source: aws_eks_cluster.this.certificate_authority[0].data
+      sensitive: true
+    - name: platform_version
+      type: string
+      description: The platform version of the EKS cluster
+      source: aws_eks_cluster.this.platform_version
+    - name: cluster_security_group_id
+      type: string
+      description: The cluster security group created by EKS
+      source: aws_eks_cluster.this.vpc_config[0].cluster_security_group_id
+    - name: oidc_issuer_url
+      type: string
+      description: The OIDC issuer URL for the cluster
+      source: aws_eks_cluster.this.identity[0].oidc[0].issuer
+  compliance:
+    encryption:
+      required: true
+      default_algorithm: "aws:kms"
+      kms_supported: true
+      at_rest: true
+      in_transit: true
+    public_access:
+      allowed: false
+      default: false
+      block_by_default: true
+    logging:
+      required: true
+      default_destination: cloudwatch
+      supported_destinations:
+        - cloudwatch
+    tagging:
+      required: true
+      required_tags:
+        - Name
+        - Environment
+        - Team
+        - KubernetesVersion
+      propagate: true
+  provider:
+    name: aws
+    min_version: "5.0.0"
+    resource_type: aws_eks_cluster
+  version_policy:
+    deprecation_schedule: "Kubernetes versions are supported for 14 months after release"
+    min_terraform_version: "1.5.0"
+    changelog: https://terraforge.io/changelog/aws_eks_cluster
+  feature_flags:
+    enable_secrets_encryption:
+      description: Enable envelope encryption for Kubernetes secrets using KMS
+      default: true
+      stable: true
+    enable_pod_identity:
+      description: Enable EKS Pod Identity for simplified IAM role association
+      default: false
+      stable: false
+    enable_guardduty_runtime:
+      description: Enable GuardDuty Runtime Monitoring for the cluster
+      default: false
+      stable: true
